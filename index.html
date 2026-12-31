@@ -1,0 +1,2310 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<title>鹈鹕骑单车 · 3D 海岸巡游</title>
+<style>
+  :root {
+    --glass: rgba(16, 28, 44, 0.46);
+    --glass-strong: rgba(14, 24, 40, 0.66);
+    --stroke: rgba(255, 255, 255, 0.18);
+    --text: #f4f8ff;
+    --muted: rgba(244, 248, 255, 0.72);
+    --accent: #ffc857;
+    --accent2: #4fd1c5;
+    --danger: #ff7a59;
+    --radius: 18px;
+    --shadow: 0 10px 40px rgba(0, 0, 0, 0.28);
+    font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", system-ui, -apple-system, sans-serif;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1a2b; color: var(--text); }
+  #stage { position: fixed; inset: 0; }
+  #stage canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+
+  .glass {
+    background: var(--glass);
+    border: 1px solid var(--stroke);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    backdrop-filter: blur(16px) saturate(1.3);
+    -webkit-backdrop-filter: blur(16px) saturate(1.3);
+  }
+
+  #topbar {
+    position: fixed; top: max(12px, env(safe-area-inset-top)); left: 12px; right: 12px;
+    display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;
+    pointer-events: none; z-index: 5;
+  }
+  #brand { padding: 10px 16px; pointer-events: auto; max-width: min(62vw, 420px); }
+  #brand h1 { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: 0.5px; }
+  #brand h1 span { color: var(--accent); }
+  #brand p { margin: 3px 0 0; font-size: 12px; color: var(--muted); }
+  #stats { display: flex; gap: 8px; pointer-events: auto; }
+  .stat { padding: 8px 12px; min-width: 74px; text-align: center; }
+  .stat b { display: block; font-size: 18px; font-variant-numeric: tabular-nums; line-height: 1.1; }
+  .stat small { font-size: 11px; color: var(--muted); }
+
+  #audioPanel {
+    position: fixed; top: calc(max(12px, env(safe-area-inset-top)) + 74px); right: 12px;
+    display: flex; align-items: center; gap: 8px; padding: 8px 10px; z-index: 5;
+  }
+
+  button {
+    font: inherit; color: var(--text); cursor: pointer;
+    border: 1px solid var(--stroke); background: rgba(255,255,255,0.08);
+    border-radius: 12px; padding: 8px 12px; font-size: 13px;
+    transition: background .15s, transform .1s, border-color .15s;
+    user-select: none; -webkit-user-select: none;
+  }
+  button:hover { background: rgba(255,255,255,0.16); }
+  button:active, button.held { transform: scale(0.96); background: rgba(255, 200, 87, 0.32); border-color: rgba(255, 200, 87, 0.7); }
+  button.active { background: rgba(79, 209, 197, 0.32); border-color: rgba(79, 209, 197, 0.8); }
+  button.primary { background: linear-gradient(135deg, #ffb347, #ff7a59); border-color: transparent; color: #1b1206; font-weight: 700; }
+
+  input[type=range] { accent-color: var(--accent); width: 110px; }
+
+  #dock {
+    position: fixed; left: 12px; right: 12px; bottom: max(12px, env(safe-area-inset-bottom));
+    display: flex; justify-content: space-between; align-items: flex-end; gap: 10px; z-index: 5;
+    pointer-events: none;
+  }
+  #dock > * { pointer-events: auto; }
+  .panel { padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+  .panel .label { font-size: 11px; color: var(--muted); letter-spacing: 1px; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .seg button { padding: 7px 10px; font-size: 12.5px; }
+
+  #actions { align-items: flex-end; }
+  #actions .row { justify-content: flex-end; }
+  .act { min-width: 64px; min-height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 6px 10px; touch-action: none; }
+  .act .ico { font-size: 18px; line-height: 1; }
+  .act .txt { font-size: 11.5px; }
+  .steer { min-width: 52px; }
+
+  #speedBox { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
+  #speedVal { min-width: 58px; color: var(--text); font-variant-numeric: tabular-nums; }
+
+  #hint {
+    position: fixed; left: 50%; transform: translateX(-50%);
+    bottom: calc(max(12px, env(safe-area-inset-bottom)) + 150px);
+    padding: 6px 14px; font-size: 12px; color: var(--muted); z-index: 4; pointer-events: none;
+    transition: opacity 1s;
+  }
+
+  #toast {
+    position: fixed; left: 50%; top: 22%; transform: translate(-50%, -10px);
+    padding: 8px 18px; font-size: 16px; font-weight: 700; color: #fff6d8;
+    opacity: 0; transition: opacity .25s, transform .25s; pointer-events: none; z-index: 6;
+  }
+  #toast.show { opacity: 1; transform: translate(-50%, -20px); }
+
+  #loader {
+    position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: radial-gradient(circle at 50% 40%, #1d3b5c, #0b1a2b 70%); z-index: 20;
+    transition: opacity .6s; flex-direction: column; gap: 14px;
+  }
+  #loader.done { opacity: 0; pointer-events: none; }
+  #loader .ring { width: 54px; height: 54px; border-radius: 50%; border: 4px solid rgba(255,255,255,0.15); border-top-color: var(--accent); animation: spin 0.9s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  #fallback { display: none; position: fixed; inset: 0; z-index: 30; align-items: center; justify-content: center; padding: 24px; text-align: center; background: #0b1a2b; }
+
+  @media (max-width: 760px) {
+    #brand { padding: 8px 12px; }
+    #brand h1 { font-size: 14px; }
+    #brand p { display: none; }
+    .stat { padding: 6px 8px; min-width: 56px; }
+    .stat b { font-size: 15px; }
+    #audioPanel { top: calc(max(12px, env(safe-area-inset-top)) + 52px); padding: 6px 8px; }
+    #audioPanel input[type=range] { width: 70px; }
+    #dock { flex-direction: column; align-items: stretch; gap: 8px; }
+    #leftPanel { order: 2; }
+    #actions { order: 1; align-items: stretch; }
+    #actions .row { justify-content: center; }
+    .panel { padding: 8px; }
+    .seg button { padding: 6px 8px; font-size: 12px; }
+    .act { min-height: 48px; flex: 1; min-width: 0; }
+    .act .txt { white-space: nowrap; font-size: 11px; }
+    #hint { display: none; }
+    #leftPanel .label.desk { display: none; }
+  }
+  @media (max-width: 420px) {
+    #audioPanel .vol-label { display: none; }
+  }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+
+<div id="loader"><div class="ring"></div><div>正在搭建 3D 海岸…</div></div>
+<div id="fallback"><div><h2>无法启动 3D 场景</h2><p id="fallbackMsg">当前浏览器不支持 WebGL，请更换现代浏览器后重试。</p></div></div>
+
+<div id="topbar">
+  <div id="brand" class="glass">
+    <h1>鹈鹕骑单车 <span>· 3D 海岸巡游</span></h1>
+    <p>程序化 Three.js 场景 · 双骨骼 IK 踩踏 · 原创合成配乐</p>
+  </div>
+  <div id="stats">
+    <div class="stat glass"><b id="fishCount">0</b><small>小鱼</small></div>
+    <div class="stat glass"><b id="distCount">0</b><small>米</small></div>
+    <div class="stat glass"><b id="speedShow">0.0</b><small>米/秒</small></div>
+  </div>
+</div>
+
+<div id="audioPanel" class="glass">
+  <button id="musicBtn" class="primary" title="开启或关闭音乐">♪ 开启音乐</button>
+  <span class="vol-label" style="font-size:12px;color:var(--muted)">音量</span>
+  <input id="volume" type="range" min="0" max="100" value="70" aria-label="音量" />
+</div>
+
+<div id="dock">
+  <div id="leftPanel" class="panel glass">
+    <div class="label desk">视角</div>
+    <div class="row seg" id="camSeg">
+      <button data-cam="hero" class="active">侧后跟拍</button>
+      <button data-cam="side">侧面机械</button>
+      <button data-cam="front">正前特写</button>
+      <button data-cam="orbit">自由环绕</button>
+    </div>
+    <div class="label desk">时段</div>
+    <div class="row seg" id="timeSeg">
+      <button data-time="0" class="active">晴朗海岸</button>
+      <button data-time="1">金色日落</button>
+      <button data-time="2">星夜灯塔</button>
+    </div>
+    <div id="speedBox">
+      <span>速度</span>
+      <input id="speed" type="range" min="0" max="14" step="0.1" value="5" aria-label="速度" />
+      <span id="speedVal">5.0 米/秒</span>
+    </div>
+  </div>
+
+  <div id="actions" class="panel glass">
+    <div class="row">
+      <button class="act steer" id="btnLeft" aria-label="左摆"><span class="ico">◀</span><span class="txt">左摆</span></button>
+      <button class="act" id="btnJump"><span class="ico">⤒</span><span class="txt">跳跃振翅</span></button>
+      <button class="act" id="btnSprint"><span class="ico">»</span><span class="txt">冲刺加速</span></button>
+      <button class="act" id="btnBell"><span class="ico">♪</span><span class="txt">按车铃</span></button>
+      <button class="act steer" id="btnRight" aria-label="右摆"><span class="ico">▶</span><span class="txt">右摆</span></button>
+    </div>
+  </div>
+</div>
+
+<div id="hint" class="glass">键盘：W/S 或 ↑/↓ 调速 · A/D 或 ←/→ 左右微摆 · 空格 跳跃振翅 · Shift 冲刺 · B 车铃 · 拖动画面旋转视角</div>
+<div id="toast" class="glass"></div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+  }
+}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+/* ------------------------------------------------------------------ */
+/* 基础工具                                                             */
+/* ------------------------------------------------------------------ */
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const damp = (a, b, lambda, dt) => lerp(a, b, 1 - Math.exp(-lambda * dt));
+const smooth = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
+const TAU = Math.PI * 2;
+let seed = 20261231;
+function rnd() { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }
+function rr(a, b) { return a + (b - a) * rnd(); }
+
+const UP = new THREE.Vector3(0, 1, 0);
+const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3();
+const _q1 = new THREE.Quaternion();
+
+function placeBetween(mesh, a, b) {
+  _v1.subVectors(b, a);
+  const len = _v1.length();
+  mesh.position.copy(a).addScaledVector(_v1, 0.5);
+  if (len > 1e-6) {
+    _v1.multiplyScalar(1 / len);
+    mesh.quaternion.setFromUnitVectors(UP, _v1);
+  }
+  mesh.scale.set(1, len, 1);
+}
+
+function tubeBetween(radius, material, radial = 10) {
+  const g = new THREE.CylinderGeometry(radius, radius, 1, radial, 1);
+  const m = new THREE.Mesh(g, material);
+  m.castShadow = true;
+  return m;
+}
+
+/* ------------------------------------------------------------------ */
+/* 渲染器 / 场景 / 相机                                                  */
+/* ------------------------------------------------------------------ */
+const stage = document.getElementById('stage');
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+} catch (e) {
+  document.getElementById('fallback').style.display = 'flex';
+  document.getElementById('loader').classList.add('done');
+  throw e;
+}
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+stage.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 0.05, 900);
+camera.position.set(-3.6, 2.3, 4.2);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.minDistance = 1.6;
+controls.maxDistance = 16;
+controls.maxPolarAngle = Math.PI * 0.495;
+controls.target.set(0.2, 1.0, 0);
+controls.enabled = true;
+
+/* ------------------------------------------------------------------ */
+/* 材质                                                                 */
+/* ------------------------------------------------------------------ */
+const M = {
+  feather: new THREE.MeshStandardMaterial({ color: 0xf7f3ea, roughness: 0.78 }),
+  featherShade: new THREE.MeshStandardMaterial({ color: 0xe6e0d2, roughness: 0.82 }),
+  primary: new THREE.MeshStandardMaterial({ color: 0x2c2f36, roughness: 0.7 }),
+  secondary: new THREE.MeshStandardMaterial({ color: 0x8d939c, roughness: 0.75 }),
+  bill: new THREE.MeshPhysicalMaterial({ color: 0xf2a51e, roughness: 0.32, clearcoat: 0.6, clearcoatRoughness: 0.3 }),
+  billTip: new THREE.MeshStandardMaterial({ color: 0xd9552b, roughness: 0.4 }),
+  pouch: new THREE.MeshPhysicalMaterial({ color: 0xf08a2a, roughness: 0.45, clearcoat: 0.25, sheen: 0.4 }),
+  eyeWhite: new THREE.MeshStandardMaterial({ color: 0xfff6d0, roughness: 0.25 }),
+  pupil: new THREE.MeshStandardMaterial({ color: 0x141414, roughness: 0.15 }),
+  eyeRing: new THREE.MeshStandardMaterial({ color: 0xf3c4b0, roughness: 0.6 }),
+  lid: new THREE.MeshStandardMaterial({ color: 0xf1ebdf, roughness: 0.8 }),
+  leg: new THREE.MeshStandardMaterial({ color: 0xe58a3c, roughness: 0.55 }),
+  frame: new THREE.MeshPhysicalMaterial({ color: 0x1f8f8a, roughness: 0.28, metalness: 0.55, clearcoat: 0.8 }),
+  chrome: new THREE.MeshStandardMaterial({ color: 0xd9dee6, roughness: 0.22, metalness: 0.95 }),
+  dark: new THREE.MeshStandardMaterial({ color: 0x1c1e22, roughness: 0.6 }),
+  tire: new THREE.MeshStandardMaterial({ color: 0x23211f, roughness: 0.9 }),
+  brass: new THREE.MeshStandardMaterial({ color: 0xd4a437, roughness: 0.25, metalness: 0.9 }),
+  leather: new THREE.MeshStandardMaterial({ color: 0x7a4a2a, roughness: 0.62 }),
+  grip: new THREE.MeshStandardMaterial({ color: 0x3a2a22, roughness: 0.85 }),
+  chain: new THREE.MeshStandardMaterial({ color: 0x555a62, roughness: 0.4, metalness: 0.8 }),
+  lampGlass: new THREE.MeshStandardMaterial({ color: 0xfff1c2, emissive: 0xffd27a, emissiveIntensity: 0.15, roughness: 0.2 }),
+  tailGlass: new THREE.MeshStandardMaterial({ color: 0xb3121a, emissive: 0xff2030, emissiveIntensity: 0.3, roughness: 0.3 }),
+  wood: new THREE.MeshStandardMaterial({ color: 0x9a6a42, roughness: 0.85 }),
+  woodLight: new THREE.MeshStandardMaterial({ color: 0xb98556, roughness: 0.85 }),
+  asphalt: new THREE.MeshStandardMaterial({ color: 0x3d4148, roughness: 0.95 }),
+  sand: new THREE.MeshStandardMaterial({ color: 0xe8d3a2, roughness: 1.0 }),
+  boardwalk: new THREE.MeshStandardMaterial({ color: 0xa8784e, roughness: 0.88 }),
+  white: new THREE.MeshStandardMaterial({ color: 0xf2f2ee, roughness: 0.7 }),
+  dash: new THREE.MeshStandardMaterial({ color: 0xf6e7a8, roughness: 0.6 }),
+  palmTrunk: new THREE.MeshStandardMaterial({ color: 0x8b6440, roughness: 0.9 }),
+  palmLeaf: new THREE.MeshStandardMaterial({ color: 0x3f8f45, roughness: 0.7, side: THREE.DoubleSide }),
+  rock: new THREE.MeshStandardMaterial({ color: 0x6d6a62, roughness: 0.95, flatShading: true }),
+  lhWhite: new THREE.MeshStandardMaterial({ color: 0xf4f1ea, roughness: 0.6 }),
+  lhRed: new THREE.MeshStandardMaterial({ color: 0xc8322c, roughness: 0.55 }),
+  cloud: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, transparent: true, opacity: 0.92 }),
+  bird: new THREE.MeshStandardMaterial({ color: 0xf5f5f2, roughness: 0.8, side: THREE.DoubleSide }),
+  fish: new THREE.MeshStandardMaterial({ color: 0x6fc3e8, roughness: 0.3, metalness: 0.35, emissive: 0x1d5f80, emissiveIntensity: 0.25 }),
+  fishFin: new THREE.MeshStandardMaterial({ color: 0xffd166, roughness: 0.4, side: THREE.DoubleSide }),
+  wind: new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.0, depthWrite: false }),
+};
+
+/* ------------------------------------------------------------------ */
+/* 天空 / 海洋着色器                                                     */
+/* ------------------------------------------------------------------ */
+const skyUniforms = {
+  topColor: { value: new THREE.Color(0x2f7fd6) },
+  horizonColor: { value: new THREE.Color(0xcfe9f7) },
+  sunDir: { value: new THREE.Vector3(0.4, 0.6, -0.5).normalize() },
+  sunColor: { value: new THREE.Color(0xfff4d6) },
+  sunSize: { value: 0.9992 },
+  starAmount: { value: 0.0 },
+  time: { value: 0 },
+};
+const skyMat = new THREE.ShaderMaterial({
+  uniforms: skyUniforms,
+  side: THREE.BackSide,
+  depthWrite: false,
+  fog: false,
+  vertexShader: /* glsl */`
+    varying vec3 vDir;
+    void main() {
+      vDir = position;
+      vec4 mv = modelViewMatrix * vec4(position, 1.0);
+      gl_Position = projectionMatrix * mv;
+    }`,
+  fragmentShader: /* glsl */`
+    uniform vec3 topColor; uniform vec3 horizonColor; uniform vec3 sunDir; uniform vec3 sunColor;
+    uniform float sunSize; uniform float starAmount; uniform float time;
+    varying vec3 vDir;
+    float hash(vec3 p) { p = fract(p * 0.3183099 + vec3(0.1, 0.2, 0.3)); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+    void main() {
+      vec3 d = normalize(vDir);
+      float h = clamp(d.y, 0.0, 1.0);
+      vec3 col = mix(horizonColor, topColor, pow(h, 0.55));
+      float below = smoothstep(0.0, -0.08, d.y);
+      col = mix(col, horizonColor * 0.75, below);
+      float sd = dot(d, normalize(sunDir));
+      float disc = smoothstep(sunSize, sunSize + 0.0006, sd);
+      float glow = pow(max(sd, 0.0), 24.0) * 0.55 + pow(max(sd, 0.0), 220.0) * 0.6;
+      col += sunColor * glow;
+      col = mix(col, sunColor * 1.4, disc);
+      if (starAmount > 0.001 && d.y > 0.0) {
+        vec3 g = floor(d * 180.0);
+        float s = hash(g);
+        float star = step(0.992, s) * (0.6 + 0.4 * sin(time * 2.0 + s * 40.0));
+        col += vec3(star) * starAmount * smoothstep(0.0, 0.25, d.y);
+      }
+      gl_FragColor = vec4(col, 1.0);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }`,
+});
+const sky = new THREE.Mesh(new THREE.SphereGeometry(600, 40, 24), skyMat);
+sky.frustumCulled = false;
+scene.add(sky);
+
+const oceanUniforms = {
+  time: { value: 0 },
+  deepColor: { value: new THREE.Color(0x0d5f8a) },
+  shallowColor: { value: new THREE.Color(0x2fb3c4) },
+  sunDir: { value: skyUniforms.sunDir.value },
+  sunColor: { value: new THREE.Color(0xfff1cc) },
+  skyColor: { value: new THREE.Color(0xbfe3f5) },
+  fogColor: { value: new THREE.Color(0xcfe9f7) },
+  fogNear: { value: 60 },
+  fogFar: { value: 320 },
+  sparkle: { value: 1.0 },
+};
+const oceanMat = new THREE.ShaderMaterial({
+  uniforms: oceanUniforms,
+  vertexShader: /* glsl */`
+    uniform float time;
+    varying vec3 vWorld;
+    varying vec3 vNormalW;
+    varying float vWave;
+    float waveH(vec2 p, float t) {
+      float h = 0.0;
+      h += sin(p.x * 0.18 + p.y * 0.05 + t * 1.1) * 0.22;
+      h += sin(p.x * 0.07 - p.y * 0.21 + t * 0.8) * 0.18;
+      h += sin(p.x * 0.41 + p.y * 0.33 - t * 1.7) * 0.06;
+      h += sin(p.x * 0.9 - p.y * 0.6 + t * 2.3) * 0.025;
+      return h;
+    }
+    void main() {
+      vec4 wp = modelMatrix * vec4(position, 1.0);
+      vec2 p = wp.xz;
+      float e = 0.35;
+      float h = waveH(p, time);
+      float hx = waveH(p + vec2(e, 0.0), time);
+      float hz = waveH(p + vec2(0.0, e), time);
+      wp.y += h;
+      vWave = h;
+      vNormalW = normalize(vec3(-(hx - h) / e, 1.0, -(hz - h) / e));
+      vWorld = wp.xyz;
+      gl_Position = projectionMatrix * viewMatrix * wp;
+    }`,
+  fragmentShader: /* glsl */`
+    uniform vec3 deepColor; uniform vec3 shallowColor; uniform vec3 sunDir; uniform vec3 sunColor; uniform vec3 skyColor;
+    uniform vec3 fogColor; uniform float fogNear; uniform float fogFar; uniform float time; uniform float sparkle;
+    varying vec3 vWorld; varying vec3 vNormalW; varying float vWave;
+    float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+    void main() {
+      vec3 N = normalize(vNormalW);
+      vec3 V = normalize(cameraPosition - vWorld);
+      float fres = pow(1.0 - max(dot(N, V), 0.0), 3.0);
+      float shore = smoothstep(-26.0, -9.0, vWorld.z);
+      vec3 base = mix(deepColor, shallowColor, shore * 0.8 + (vWave + 0.4) * 0.25);
+      vec3 col = mix(base, skyColor, fres * 0.45);
+      vec3 H = normalize(normalize(sunDir) + V);
+      float spec = pow(max(dot(N, H), 0.0), 180.0);
+      float glint = pow(max(dot(N, H), 0.0), 24.0) * 0.18;
+      vec2 cell = floor(vWorld.xz * 3.0 + time * 0.7);
+      float sparkleN = step(0.965, hash(cell)) * pow(max(dot(N, H), 0.0), 8.0);
+      col += sunColor * (spec * 1.6 + glint + sparkleN * 1.2) * sparkle;
+      float foam = smoothstep(-9.6, -8.6, vWorld.z) * (0.55 + 0.45 * sin(vWorld.x * 0.8 + time * 1.6 + vWorld.z * 2.0));
+      col = mix(col, vec3(0.95, 0.98, 1.0), clamp(foam, 0.0, 1.0) * 0.7);
+      float dist = length(cameraPosition - vWorld);
+      float f = smoothstep(fogNear, fogFar, dist);
+      col = mix(col, fogColor, f);
+      gl_FragColor = vec4(col, 1.0);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }`,
+});
+const ocean = new THREE.Mesh(new THREE.PlaneGeometry(900, 520, 220, 120), oceanMat);
+ocean.rotation.x = -Math.PI / 2;
+ocean.position.set(0, -0.32, -8.5 - 260);
+scene.add(ocean);
+
+scene.fog = new THREE.Fog(0xcfe9f7, 60, 320);
+
+/* ------------------------------------------------------------------ */
+/* 灯光                                                                 */
+/* ------------------------------------------------------------------ */
+const hemi = new THREE.HemisphereLight(0xbfe3ff, 0xd8c39a, 0.75);
+scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xfff2d8, 2.6);
+sun.position.set(18, 30, 14);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.near = 1;
+sun.shadow.camera.far = 90;
+sun.shadow.camera.left = -14;
+sun.shadow.camera.right = 14;
+sun.shadow.camera.top = 14;
+sun.shadow.camera.bottom = -14;
+sun.shadow.bias = -0.0004;
+sun.shadow.normalBias = 0.02;
+sun.shadow.radius = 3;
+scene.add(sun);
+scene.add(sun.target);
+const fill = new THREE.DirectionalLight(0xcfe6ff, 0.35);
+fill.position.set(-10, 8, -12);
+scene.add(fill);
+
+/* ------------------------------------------------------------------ */
+/* 地面：公路、木栈道、沙滩                                               */
+/* ------------------------------------------------------------------ */
+const ground = new THREE.Group();
+scene.add(ground);
+
+function groundPlane(w, d, mat, x, y, z) {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mat);
+  m.rotation.x = -Math.PI / 2;
+  m.position.set(x, y, z);
+  m.receiveShadow = true;
+  ground.add(m);
+  return m;
+}
+// 公路 z ∈ [-3.6, 3.6]
+groundPlane(800, 7.2, M.asphalt, 0, 0, 0);
+// 木栈道（靠海一侧，-z）
+groundPlane(800, 3.2, M.boardwalk, 0, 0.02, -5.3);
+// 沙滩
+groundPlane(800, 8, M.sand, 0, -0.06, -10.6);
+// 内陆草地
+const grassMat = new THREE.MeshStandardMaterial({ color: 0x7fae5a, roughness: 1 });
+groundPlane(800, 60, grassMat, 0, -0.02, 34.0);
+const shoulderMat = new THREE.MeshStandardMaterial({ color: 0xc9b48a, roughness: 1 });
+groundPlane(800, 1.0, shoulderMat, 0, 0.005, 4.1);
+
+// 栈道木板缝
+const plankGapMat = new THREE.MeshStandardMaterial({ color: 0x6e4a2c, roughness: 0.9 });
+
+// 路边白线
+for (const z of [-3.35, 3.35]) {
+  const line = new THREE.Mesh(new THREE.BoxGeometry(800, 0.012, 0.12), M.white);
+  line.position.set(0, 0.006, z);
+  ground.add(line);
+}
+
+/* 循环滚动的景物 */
+const LOOP = 240; // 循环长度
+const scrollers = []; // {obj, baseX, span}
+function addScroller(obj, baseX, span = LOOP) {
+  obj.userData.baseX = baseX;
+  obj.userData.span = span;
+  scrollers.push(obj);
+  scene.add(obj);
+  return obj;
+}
+
+// 中央虚线
+{
+  const dashGeo = new THREE.BoxGeometry(1.6, 0.014, 0.14);
+  const n = 40;
+  const span = n * 6;
+  for (let i = 0; i < n; i++) {
+    const d = new THREE.Mesh(dashGeo, M.dash);
+    d.position.set(0, 0.008, 0);
+    addScroller(d, i * 6 - span / 2, span);
+  }
+}
+// 栈道板缝
+{
+  const gapGeo = new THREE.BoxGeometry(0.035, 0.012, 3.2);
+  const n = 120;
+  const span = n * 2;
+  for (let i = 0; i < n; i++) {
+    const g = new THREE.Mesh(gapGeo, plankGapMat);
+    g.position.set(0, 0.028, -5.3);
+    addScroller(g, i * 2 - span / 2, span);
+  }
+}
+
+// 海边栏杆
+const railGroupProto = () => {
+  const g = new THREE.Group();
+  const post = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.05, 0.14), M.wood);
+  post.position.y = 0.52;
+  post.castShadow = true;
+  g.add(post);
+  const cap = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.06, 0.2), M.woodLight);
+  cap.position.y = 1.07;
+  g.add(cap);
+  return g;
+};
+{
+  const spacing = 3;
+  const n = LOOP / spacing;
+  for (let i = 0; i < n; i++) {
+    const p = railGroupProto();
+    p.position.set(0, 0, -6.75);
+    addScroller(p, i * spacing - LOOP / 2);
+  }
+  for (const y of [0.62, 0.98]) {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(800, 0.08, 0.07), M.woodLight);
+    rail.position.set(0, y, -6.75);
+    rail.castShadow = true;
+    scene.add(rail);
+  }
+}
+
+/* 棕榈树 */
+function makePalm(scale = 1, lean = 0.25) {
+  const palm = new THREE.Group();
+  const trunkPts = [];
+  const H = 5.2 * scale;
+  for (let i = 0; i <= 8; i++) {
+    const t = i / 8;
+    trunkPts.push(new THREE.Vector3(lean * t * t * 2.2 * scale, t * H, Math.sin(t * 2.0) * 0.25 * scale));
+  }
+  const curve = new THREE.CatmullRomCurve3(trunkPts);
+  const segN = 18;
+  const trunkGeo = new THREE.TubeGeometry(curve, segN, 0.2 * scale, 9, false);
+  // 锥形树干 + 环纹
+  const pos = trunkGeo.attributes.position;
+  const tmp = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    const ring = Math.floor(i / 10);
+    const t = ring / segN;
+    const c = curve.getPointAt(Math.min(t, 1));
+    tmp.fromBufferAttribute(pos, i).sub(c);
+    const ridge = 1 + 0.08 * Math.sin(t * 40);
+    tmp.multiplyScalar((1.25 - 0.55 * t) * ridge);
+    tmp.add(c);
+    pos.setXYZ(i, tmp.x, tmp.y, tmp.z);
+  }
+  trunkGeo.computeVertexNormals();
+  const trunk = new THREE.Mesh(trunkGeo, M.palmTrunk);
+  trunk.castShadow = true;
+  palm.add(trunk);
+
+  const crown = new THREE.Group();
+  const top = curve.getPointAt(1);
+  crown.position.copy(top);
+  palm.add(crown);
+  const fronds = [];
+  const frondCount = 9;
+  for (let i = 0; i < frondCount; i++) {
+    const frond = new THREE.Group();
+    const len = rr(2.4, 3.1) * scale;
+    const pts = [];
+    for (let k = 0; k <= 6; k++) {
+      const t = k / 6;
+      pts.push(new THREE.Vector3(t * len, 0.55 * Math.sin(t * 1.6) * scale - t * t * 1.3 * scale, 0));
+    }
+    const fc = new THREE.CatmullRomCurve3(pts);
+    const stem = new THREE.Mesh(new THREE.TubeGeometry(fc, 10, 0.035 * scale, 5), M.palmLeaf);
+    frond.add(stem);
+    // 叶片：沿主脉两侧的扁平叶片
+    const leafletShape = new THREE.Shape();
+    leafletShape.moveTo(0, 0);
+    leafletShape.quadraticCurveTo(0.25, 0.08, 0.75 * scale, 0.0);
+    leafletShape.quadraticCurveTo(0.25, -0.05, 0, 0);
+    const leafletGeo = new THREE.ShapeGeometry(leafletShape, 3);
+    for (let k = 1; k <= 11; k++) {
+      const t = k / 12;
+      const p = fc.getPointAt(t);
+      const tan = fc.getTangentAt(t);
+      for (const side of [-1, 1]) {
+        const lf = new THREE.Mesh(leafletGeo, M.palmLeaf);
+        lf.position.copy(p);
+        const yaw = Math.atan2(tan.x, 0) ;
+        lf.rotation.y = side > 0 ? -0.95 : Math.PI + 0.95;
+        lf.rotation.x = side * 0.55;
+        lf.rotation.z = -Math.atan2(tan.y, tan.x) * 0.0 - 0.25;
+        lf.castShadow = true;
+        frond.add(lf);
+      }
+    }
+    frond.rotation.y = (i / frondCount) * TAU + rr(-0.2, 0.2);
+    frond.rotation.z = rr(-0.08, 0.08);
+    crown.add(frond);
+    fronds.push(frond);
+  }
+  // 椰子
+  for (let i = 0; i < 3; i++) {
+    const coco = new THREE.Mesh(new THREE.SphereGeometry(0.13 * scale, 10, 8), M.wood);
+    coco.position.set(Math.cos(i * 2.1) * 0.18 * scale, -0.18 * scale, Math.sin(i * 2.1) * 0.18 * scale);
+    crown.add(coco);
+  }
+  palm.userData.crown = crown;
+  palm.userData.fronds = fronds;
+  palm.userData.phase = rr(0, TAU);
+  return palm;
+}
+const palms = [];
+{
+  const n = 12;
+  for (let i = 0; i < n; i++) {
+    const p = makePalm(rr(0.85, 1.2), rr(0.15, 0.4));
+    const seaside = i % 2 === 0;
+    p.position.set(0, seaside ? -0.05 : -0.02, seaside ? rr(-8.6, -7.6) : rr(5.4, 7.5));
+    if (!seaside) p.rotation.y = Math.PI;
+    addScroller(p, (i / n) * LOOP - LOOP / 2 + rr(-4, 4));
+    palms.push(p);
+  }
+}
+
+/* 远处礁石小岛与红白灯塔 */
+const island = new THREE.Group();
+{
+  const rock = new THREE.Mesh(new THREE.IcosahedronGeometry(9, 2), M.rock);
+  rock.scale.set(1.8, 0.42, 1.1);
+  rock.position.y = -1.2;
+  island.add(rock);
+  const rock2 = new THREE.Mesh(new THREE.IcosahedronGeometry(4, 1), M.rock);
+  rock2.scale.set(1.4, 0.5, 1);
+  rock2.position.set(10, -0.8, 2);
+  island.add(rock2);
+
+  const lh = new THREE.Group();
+  const bands = 6;
+  for (let i = 0; i < bands; i++) {
+    const t0 = i / bands, t1 = (i + 1) / bands;
+    const r0 = lerp(1.7, 1.15, t0), r1 = lerp(1.7, 1.15, t1);
+    const h = 11 / bands;
+    const seg = new THREE.Mesh(new THREE.CylinderGeometry(r1, r0, h, 24), i % 2 === 0 ? M.lhRed : M.lhWhite);
+    seg.position.y = 1.2 + h * (i + 0.5);
+    lh.add(seg);
+  }
+  const gallery = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 1.7, 0.25, 24), M.dark);
+  gallery.position.y = 12.3;
+  lh.add(gallery);
+  const lampRoom = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.0, 1.6, 16), new THREE.MeshStandardMaterial({ color: 0xfff3c4, emissive: 0xffd070, emissiveIntensity: 0.4, roughness: 0.2 }));
+  lampRoom.position.y = 13.2;
+  lh.add(lampRoom);
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(1.35, 1.3, 16), M.lhRed);
+  roof.position.y = 14.6;
+  lh.add(roof);
+  const beacon = new THREE.Group();
+  beacon.position.y = 13.2;
+  const beamMat = new THREE.ShaderMaterial({
+    uniforms: { opacity: { value: 0.0 }, color: { value: new THREE.Color(0xfff0b0) } },
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `uniform float opacity; uniform vec3 color; varying vec2 vUv;
+      void main() {
+        float along = 1.0 - vUv.x;
+        float edge = smoothstep(0.0, 0.35, vUv.y) * smoothstep(1.0, 0.65, vUv.y);
+        float a = opacity * pow(along, 1.6) * edge * smoothstep(0.0, 0.08, vUv.x);
+        gl_FragColor = vec4(color, a);
+      }`,
+  });
+  island.userData.beamUniforms = beamMat.uniforms;
+  for (const dir of [1, -1]) {
+    const beam = new THREE.Mesh(new THREE.PlaneGeometry(60, 7, 1, 1), beamMat);
+    beam.userData.isBeam = true;
+    if (dir < 0) beam.rotation.y = Math.PI;
+    beam.position.x = dir * 30;
+    beacon.add(beam);
+  }
+  const beaconLight = new THREE.PointLight(0xffe2a0, 0, 40, 1.4);
+  beacon.add(beaconLight);
+  lh.add(beacon);
+  lh.position.set(0, 0.6, 0);
+  island.add(lh);
+  island.userData.beacon = beacon;
+  island.userData.beamMat = beamMat;
+  island.userData.lampRoom = lampRoom;
+  island.position.set(70, -0.2, -120);
+  scene.add(island);
+}
+
+/* 云朵 */
+const clouds = [];
+function makeCloud() {
+  const c = new THREE.Group();
+  const n = 4 + Math.floor(rnd() * 4);
+  for (let i = 0; i < n; i++) {
+    const s = new THREE.Mesh(new THREE.SphereGeometry(rr(2.2, 4.2), 14, 10), M.cloud);
+    s.position.set(i * rr(2.2, 3.2) - n * 1.3, rr(-0.6, 0.8), rr(-1.5, 1.5));
+    s.scale.y = rr(0.55, 0.75);
+    c.add(s);
+  }
+  return c;
+}
+for (let i = 0; i < 9; i++) {
+  const c = makeCloud();
+  c.position.set(rr(-160, 160), rr(26, 48), rr(-180, -40));
+  c.userData.speed = rr(0.6, 1.4);
+  scene.add(c);
+  clouds.push(c);
+}
+
+/* 远处海鸟 */
+const seabirds = [];
+function makeSeabird() {
+  const b = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), M.bird);
+  body.scale.set(2.2, 0.8, 0.8);
+  b.add(body);
+  const wings = [];
+  for (const s of [-1, 1]) {
+    const pivot = new THREE.Group();
+    const shape = new THREE.Shape();
+    shape.moveTo(0, 0.12);
+    shape.quadraticCurveTo(0.9, 0.25, 1.9, -0.05);
+    shape.quadraticCurveTo(0.9, -0.18, 0, -0.12);
+    const w = new THREE.Mesh(new THREE.ShapeGeometry(shape), M.bird);
+    w.rotation.x = -Math.PI / 2;
+    if (s < 0) w.scale.x = -1;
+    pivot.add(w);
+    b.add(pivot);
+    wings.push(pivot);
+  }
+  b.userData.wings = wings;
+  return b;
+}
+for (let i = 0; i < 7; i++) {
+  const b = makeSeabird();
+  b.userData.r = rr(18, 60);
+  b.userData.cx = rr(-40, 60);
+  b.userData.cz = rr(-90, -30);
+  b.userData.y = rr(9, 20);
+  b.userData.speed = rr(0.15, 0.35) * (rnd() > 0.5 ? 1 : -1);
+  b.userData.phase = rr(0, TAU);
+  scene.add(b);
+  seabirds.push(b);
+}
+
+/* ------------------------------------------------------------------ */
+/* 自行车                                                               */
+/* ------------------------------------------------------------------ */
+const R_WHEEL = 0.34;
+const bikeRoot = new THREE.Group(); // 位置（横移、跳跃）
+scene.add(bikeRoot);
+const bikeLean = new THREE.Group(); // 侧倾
+bikeRoot.add(bikeLean);
+
+const rearHub = new THREE.Vector3(-0.53, R_WHEEL, 0);
+const frontHub = new THREE.Vector3(0.55, R_WHEEL, 0);
+const BB = new THREE.Vector3(-0.12, 0.28, 0);
+const seatTop = new THREE.Vector3(-0.25, 0.80, 0);
+const headBottom = new THREE.Vector3(0.44, 0.74, 0);
+const headTop = new THREE.Vector3(0.40, 0.93, 0);
+
+function addTube(a, b, r, mat, parent = bikeLean, radial = 12) {
+  const m = tubeBetween(r, mat, radial);
+  placeBetween(m, a, b);
+  parent.add(m);
+  return m;
+}
+
+// 车架
+addTube(seatTop, headTop.clone().add(new THREE.Vector3(0, -0.03, 0)), 0.019, M.frame); // 上管
+addTube(BB, headBottom, 0.023, M.frame); // 下管
+addTube(BB, seatTop, 0.021, M.frame); // 座管
+for (const s of [-1, 1]) {
+  const z = s * 0.045;
+  addTube(new THREE.Vector3(rearHub.x, rearHub.y, z), new THREE.Vector3(seatTop.x - 0.01, seatTop.y - 0.02, s * 0.02), 0.011, M.frame); // 后上叉
+  addTube(new THREE.Vector3(rearHub.x, rearHub.y, z), new THREE.Vector3(BB.x, BB.y, s * 0.035), 0.012, M.frame); // 后下叉
+}
+// 接头装饰
+for (const p of [BB, seatTop, headBottom, headTop]) {
+  const j = new THREE.Mesh(new THREE.SphereGeometry(0.026, 12, 8), M.frame);
+  j.position.copy(p);
+  bikeLean.add(j);
+}
+// 头管
+addTube(headBottom.clone().add(new THREE.Vector3(-0.012, -0.05, 0)), headTop.clone().add(new THREE.Vector3(0.012, 0.05, 0)), 0.026, M.frame);
+
+// 前叉与车把（可转向）
+const steerPivot = new THREE.Group();
+{
+  const dir = new THREE.Vector3().subVectors(headTop, headBottom).normalize();
+  steerPivot.position.copy(headBottom);
+  steerPivot.quaternion.setFromUnitVectors(UP, dir);
+}
+bikeLean.add(steerPivot);
+const steerInner = new THREE.Group();
+steerPivot.add(steerInner);
+{
+  const dir = new THREE.Vector3().subVectors(headTop, headBottom).normalize();
+  // 在 steerInner 局部坐标中放置前叉：局部 Y 沿头管
+  const inv = steerPivot.quaternion.clone().invert();
+  const toLocal = (p) => p.clone().sub(headBottom).applyQuaternion(inv);
+  const forkTopL = toLocal(headBottom);
+  const hubL = toLocal(frontHub);
+  for (const s of [-1, 1]) {
+    const crown = forkTopL.clone().add(new THREE.Vector3(0.0, -0.02, s * 0.045));
+    const end = hubL.clone().add(new THREE.Vector3(0, 0, s * 0.05));
+    addTube(crown, end, 0.013, M.frame, steerInner);
+  }
+  const crownBar = tubeBetween(0.02, M.frame);
+  placeBetween(crownBar, forkTopL.clone().add(new THREE.Vector3(0, -0.02, -0.05)), forkTopL.clone().add(new THREE.Vector3(0, -0.02, 0.05)));
+  steerInner.add(crownBar);
+  // 把立
+  const stemBase = toLocal(headTop).add(new THREE.Vector3(0, 0.05, 0));
+  const stemEnd = stemBase.clone().add(new THREE.Vector3(0.10, 0.06, 0));
+  addTube(stemBase, stemEnd, 0.016, M.chrome, steerInner);
+  addTube(toLocal(headBottom), stemBase, 0.014, M.chrome, steerInner);
+
+  // 弯把：在局部空间构造，横向为局部 Z
+  const hbPts = [];
+  const cx = stemEnd.x, cy = stemEnd.y;
+  for (let i = 0; i <= 24; i++) {
+    const t = i / 24; // 0..1 从左到右
+    const z = lerp(-0.27, 0.27, t);
+    const edge = Math.abs(z) / 0.27;
+    const x = cx + 0.02 * (1 - edge) + (edge > 0.72 ? (edge - 0.72) / 0.28 * 0.10 : 0);
+    const y = cy - (edge > 0.72 ? Math.pow((edge - 0.72) / 0.28, 1.5) * 0.11 : 0);
+    hbPts.push(new THREE.Vector3(x, y, z));
+  }
+  const hb = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(hbPts), 48, 0.013, 10), M.chrome);
+  hb.castShadow = true;
+  steerInner.add(hb);
+  // 握把
+  for (const s of [-1, 1]) {
+    const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.019, 0.019, 0.11, 12), M.grip);
+    const end = hbPts[s < 0 ? 1 : 23];
+    const prev = hbPts[s < 0 ? 3 : 21];
+    placeBetween(grip, end, prev);
+    steerInner.add(grip);
+    // 刹车手柄
+    const lever = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.012, 0.09), M.chrome);
+    lever.position.copy(prev).add(new THREE.Vector3(0.035, -0.035, s * -0.01));
+    lever.rotation.x = s * 0.25;
+    steerInner.add(lever);
+    const hood = new THREE.Mesh(new THREE.SphereGeometry(0.022, 10, 8), M.dark);
+    hood.scale.set(1.2, 0.9, 1);
+    hood.position.copy(prev).add(new THREE.Vector3(0.012, 0.012, 0));
+    steerInner.add(hood);
+  }
+  // 车铃
+  const bell = new THREE.Group();
+  const bellBase = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.014, 0.02, 10), M.chrome);
+  bell.add(bellBase);
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(0.034, 18, 12, 0, TAU, 0, Math.PI / 2), M.brass);
+  dome.position.y = 0.012;
+  bell.add(dome);
+  const bellBtn = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.03, 6), M.chrome);
+  bellBtn.rotation.x = Math.PI / 2;
+  bellBtn.position.set(0, 0.012, 0.04);
+  bell.add(bellBtn);
+  bell.position.copy(stemEnd).add(new THREE.Vector3(-0.01, 0.02, 0.07));
+  steerInner.add(bell);
+  steerInner.userData.bell = bell;
+
+  // 前灯
+  const lamp = new THREE.Group();
+  const lampBody = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 0.09, 18), M.chrome);
+  lampBody.rotation.z = Math.PI / 2;
+  lamp.add(lampBody);
+  const lens = new THREE.Mesh(new THREE.SphereGeometry(0.044, 18, 12, 0, TAU, 0, Math.PI / 2), M.lampGlass);
+  lens.rotation.z = -Math.PI / 2;
+  lens.position.x = 0.045;
+  lamp.add(lens);
+  lamp.position.copy(stemEnd).add(new THREE.Vector3(0.07, -0.07, 0));
+  steerInner.add(lamp);
+  const headSpot = new THREE.SpotLight(0xffe2a8, 0, 18, 0.42, 0.55, 1.2);
+  headSpot.position.copy(lamp.position).add(new THREE.Vector3(0.08, 0, 0));
+  headSpot.target.position.copy(lamp.position).add(new THREE.Vector3(6, -1.2, 0));
+  steerInner.add(headSpot);
+  steerInner.add(headSpot.target);
+  steerInner.userData.headSpot = headSpot;
+  const beamConeMat = new THREE.MeshBasicMaterial({ color: 0xffe6b0, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+  const beamCone = new THREE.Mesh(new THREE.ConeGeometry(0.9, 6, 24, 1, true), beamConeMat);
+  beamCone.rotation.z = Math.PI / 2 + 0.18;
+  beamCone.position.copy(lamp.position).add(new THREE.Vector3(3.0, -0.55, 0));
+  steerInner.add(beamCone);
+  steerInner.userData.beamConeMat = beamConeMat;
+}
+
+// 座杆与车座
+addTube(seatTop, new THREE.Vector3(-0.28, 0.93, 0), 0.014, M.chrome);
+{
+  const saddle = new THREE.Group();
+  const rear = new THREE.Mesh(new THREE.SphereGeometry(0.11, 18, 12), M.leather);
+  rear.scale.set(1.25, 0.38, 1.05);
+  saddle.add(rear);
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.06, 14, 10), M.leather);
+  nose.scale.set(2.2, 0.45, 0.62);
+  nose.position.set(0.15, -0.005, 0);
+  saddle.add(nose);
+  saddle.position.set(-0.29, 0.955, 0);
+  saddle.rotation.z = -0.04;
+  bikeLean.add(saddle);
+}
+// 尾灯
+{
+  const tail = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.05, 0.07), M.tailGlass);
+  tail.position.set(seatTop.x - 0.05, seatTop.y - 0.06, 0);
+  bikeLean.add(tail);
+}
+
+/* 车轮 */
+function makeWheel() {
+  const w = new THREE.Group();
+  const spin = new THREE.Group();
+  w.add(spin);
+  const tire = new THREE.Mesh(new THREE.TorusGeometry(R_WHEEL - 0.022, 0.024, 12, 56), M.tire);
+  spin.add(tire);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(R_WHEEL - 0.05, 0.011, 8, 56), M.chrome);
+  spin.add(rim);
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.1, 16), M.chrome);
+  hub.rotation.x = Math.PI / 2;
+  spin.add(hub);
+  const spokeCount = 32;
+  const spokeGeo = new THREE.CylinderGeometry(0.0022, 0.0022, 1, 4);
+  for (let i = 0; i < spokeCount; i++) {
+    const a = (i / spokeCount) * TAU;
+    const side = i % 2 === 0 ? 1 : -1;
+    const rimP = new THREE.Vector3(Math.cos(a) * (R_WHEEL - 0.055), Math.sin(a) * (R_WHEEL - 0.055), side * 0.004);
+    const hubP = new THREE.Vector3(Math.cos(a + side * 0.35) * 0.024, Math.sin(a + side * 0.35) * 0.024, side * 0.04);
+    const sp = new THREE.Mesh(spokeGeo, M.chrome);
+    sp.castShadow = false;
+    placeBetween(sp, hubP, rimP);
+    spin.add(sp);
+  }
+  // 反光片
+  const refl = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.05, 0.03), new THREE.MeshStandardMaterial({ color: 0xffe9a8, emissive: 0x554411, roughness: 0.3 }));
+  refl.position.set(R_WHEEL - 0.07, 0, 0.0);
+  spin.add(refl);
+  w.userData.spin = spin;
+  tire.castShadow = true;
+  return w;
+}
+const rearWheel = makeWheel();
+rearWheel.position.copy(rearHub);
+bikeLean.add(rearWheel);
+const frontWheel = makeWheel();
+{
+  const inv = steerPivot.quaternion.clone().invert();
+  frontWheel.position.copy(frontHub).sub(headBottom).applyQuaternion(inv);
+}
+steerInner.add(frontWheel);
+
+/* 传动系统 */
+const crankGroup = new THREE.Group();
+crankGroup.position.copy(BB);
+bikeLean.add(crankGroup);
+const CRANK = 0.17;
+const CHAINRING_R = 0.095;
+const SPROCKET_R = 0.042;
+const GEAR_RATIO = CHAINRING_R / SPROCKET_R;
+{
+  const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.16, 12), M.chrome);
+  axle.rotation.x = Math.PI / 2;
+  crankGroup.add(axle);
+}
+// 牙盘（右侧 +z）
+const chainring = new THREE.Group();
+chainring.position.z = 0.062;
+crankGroup.add(chainring);
+{
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(CHAINRING_R - 0.012, 0.008, 6, 40), M.chrome);
+  chainring.add(ring);
+  const teeth = 36;
+  const toothGeo = new THREE.BoxGeometry(0.012, 0.012, 0.006);
+  for (let i = 0; i < teeth; i++) {
+    const a = (i / teeth) * TAU;
+    const t = new THREE.Mesh(toothGeo, M.chrome);
+    t.position.set(Math.cos(a) * CHAINRING_R, Math.sin(a) * CHAINRING_R, 0);
+    t.rotation.z = a;
+    chainring.add(t);
+  }
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * TAU;
+    const arm = tubeBetween(0.007, M.chrome, 6);
+    placeBetween(arm, new THREE.Vector3(0, 0, 0), new THREE.Vector3(Math.cos(a) * (CHAINRING_R - 0.01), Math.sin(a) * (CHAINRING_R - 0.01), 0));
+    chainring.add(arm);
+  }
+}
+// 曲柄与脚踏
+const pedals = [];
+for (const s of [1, -1]) {
+  const crank = new THREE.Group();
+  crank.rotation.z = s > 0 ? 0 : Math.PI;
+  crankGroup.add(crank);
+  const arm = new THREE.Mesh(new THREE.BoxGeometry(0.022, CRANK, 0.012), M.chrome);
+  arm.position.set(0, -CRANK / 2, s * 0.085);
+  arm.castShadow = true;
+  crank.add(arm);
+  const pedalPivot = new THREE.Group();
+  pedalPivot.position.set(0, -CRANK, s * 0.085);
+  crank.add(pedalPivot);
+  const spindle = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.06, 8), M.chrome);
+  spindle.rotation.x = Math.PI / 2;
+  spindle.position.z = s * 0.03;
+  pedalPivot.add(spindle);
+  const pedal = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.018, 0.07), M.dark);
+  pedal.position.z = s * 0.065;
+  pedal.castShadow = true;
+  pedalPivot.add(pedal);
+  const pedalTop = new THREE.Group();
+  pedalTop.position.set(0, 0.012, s * 0.065);
+  pedalPivot.add(pedalTop);
+  pedals.push({ side: s, crank, pedalPivot, pedalTop });
+}
+// 飞轮
+const sprocket = new THREE.Group();
+sprocket.position.set(rearHub.x, rearHub.y, 0.062);
+bikeLean.add(sprocket);
+{
+  const ring = new THREE.Mesh(new THREE.CylinderGeometry(SPROCKET_R, SPROCKET_R, 0.006, 24), M.chrome);
+  ring.rotation.x = Math.PI / 2;
+  sprocket.add(ring);
+  const teeth = 16;
+  for (let i = 0; i < teeth; i++) {
+    const a = (i / teeth) * TAU;
+    const t = new THREE.Mesh(new THREE.BoxGeometry(0.009, 0.009, 0.005), M.chrome);
+    t.position.set(Math.cos(a) * (SPROCKET_R + 0.003), Math.sin(a) * (SPROCKET_R + 0.003), 0);
+    sprocket.add(t);
+  }
+}
+// 链条
+const chainLinks = [];
+const chainPath = [];
+{
+  const c1 = new THREE.Vector2(BB.x, BB.y), c2 = new THREE.Vector2(rearHub.x, rearHub.y);
+  const r1 = CHAINRING_R + 0.004, r2 = SPROCKET_R + 0.004;
+  const d = c1.distanceTo(c2);
+  const base = Math.atan2(c2.y - c1.y, c2.x - c1.x);
+  const alpha = Math.acos(clamp((r1 - r2) / d, -1, 1));
+  // 上切点与下切点的法线角
+  const aTop1 = base + alpha, aTop2 = base + alpha;
+  const aBot1 = base - alpha, aBot2 = base - alpha;
+  const P = (c, r, a) => new THREE.Vector2(c.x + Math.cos(a) * r, c.y + Math.sin(a) * r);
+  const topA = P(c1, r1, aTop1), topB = P(c2, r2, aTop2);
+  const botB = P(c2, r2, aBot2), botA = P(c1, r1, aBot1);
+  const pts = [];
+  // 上直线：从牙盘上切点到飞轮上切点（向 -x 方向）
+  const seg = (a, b, n) => { for (let i = 0; i < n; i++) pts.push(a.clone().lerp(b, i / n)); };
+  const arc = (c, r, a0, a1, n) => { for (let i = 0; i < n; i++) { const a = a0 + (a1 - a0) * (i / n); pts.push(P(c, r, a)); } };
+  seg(topA, topB, 14);
+  // 飞轮后侧弧：从 aTop2 到 aBot2，经过后方（角度增大方向经过 PI）
+  arc(c2, r2, aTop2, aBot2 + TAU, 10);
+  seg(botB, botA, 14);
+  // 牙盘前侧弧：从 aBot1 到 aTop1，经过前方（角度增大）
+  arc(c1, r1, aBot1, aTop1, 12);
+  let total = 0;
+  const cum = [0];
+  for (let i = 0; i < pts.length; i++) {
+    const n = pts[(i + 1) % pts.length];
+    total += pts[i].distanceTo(n);
+    cum.push(total);
+  }
+  chainPath.push({ pts, cum, total });
+  const linkGeo = new THREE.BoxGeometry(0.014, 0.008, 0.007);
+  const linkCount = Math.floor(total / 0.0127);
+  for (let i = 0; i < linkCount; i++) {
+    const l = new THREE.Mesh(linkGeo, i % 2 ? M.chain : M.dark);
+    l.position.z = 0.062;
+    bikeLean.add(l);
+    chainLinks.push(l);
+  }
+}
+function chainPointAt(dist, out) {
+  const { pts, cum, total } = chainPath[0];
+  let d = ((dist % total) + total) % total;
+  let i = 0;
+  while (i < pts.length - 1 && cum[i + 1] < d) i++;
+  const a = pts[i], b = pts[(i + 1) % pts.length];
+  const segLen = cum[i + 1] - cum[i];
+  const t = segLen > 0 ? (d - cum[i]) / segLen : 0;
+  out.set(lerp(a.x, b.x, t), lerp(a.y, b.y, t));
+  return Math.atan2(b.y - a.y, b.x - a.x);
+}
+
+/* ------------------------------------------------------------------ */
+/* 鹈鹕                                                                 */
+/* ------------------------------------------------------------------ */
+const pelican = new THREE.Group();
+bikeLean.add(pelican);
+
+const bodyRig = new THREE.Group();
+pelican.add(bodyRig);
+
+// 身体：饱满的羽毛躯干，前端为胸部
+const bodyProfile = [
+  [0.0, -0.40], [0.07, -0.385], [0.125, -0.33], [0.165, -0.24], [0.19, -0.12],
+  [0.20, 0.0], [0.198, 0.12], [0.18, 0.22], [0.145, 0.30], [0.09, 0.355], [0.0, 0.375],
+].map(([r, y]) => new THREE.Vector2(r, y));
+const body = new THREE.Mesh(new THREE.LatheGeometry(bodyProfile, 36), M.feather);
+body.rotation.z = -Math.PI / 2 + 0.42; // 轴向朝前并略向上抬
+body.scale.set(1.0, 1.0, 0.86);
+body.castShadow = true;
+body.position.set(-0.25, 1.17, 0);
+bodyRig.add(body);
+// 胸脯
+const breast = new THREE.Mesh(new THREE.SphereGeometry(0.16, 24, 18), M.feather);
+breast.scale.set(0.9, 1.05, 0.85);
+breast.position.set(-0.07, 1.22, 0);
+breast.castShadow = true;
+bodyRig.add(breast);
+// 背部羽层
+for (let i = 0; i < 3; i++) {
+  const layer = new THREE.Mesh(new THREE.SphereGeometry(0.15 - i * 0.015, 20, 12), i % 2 ? M.featherShade : M.feather);
+  layer.scale.set(1.35, 0.32, 0.95 - i * 0.08);
+  layer.position.set(-0.27 - i * 0.035, 1.33 - i * 0.012, 0);
+  layer.rotation.z = 0.38;
+  layer.castShadow = true;
+  bodyRig.add(layer);
+}
+
+// 尾羽
+const tailFeathers = new THREE.Group();
+tailFeathers.position.set(-0.58, 1.05, 0);
+bodyRig.add(tailFeathers);
+{
+  const shape = new THREE.Shape();
+  shape.moveTo(0, 0.035);
+  shape.quadraticCurveTo(-0.14, 0.05, -0.26, 0.028);
+  shape.quadraticCurveTo(-0.29, 0, -0.26, -0.028);
+  shape.quadraticCurveTo(-0.14, -0.05, 0, -0.035);
+  const geo = new THREE.ExtrudeGeometry(shape, { depth: 0.008, bevelEnabled: true, bevelSize: 0.004, bevelThickness: 0.003, bevelSegments: 1 });
+  for (let i = 0; i < 7; i++) {
+    const f = new THREE.Mesh(geo, i % 2 ? M.featherShade : M.feather);
+    const k = i - 3;
+    f.rotation.x = -Math.PI / 2;
+    f.rotation.z = 0;
+    f.position.set(0, i * 0.004, k * 0.028);
+    f.rotation.y = -k * 0.13;
+    f.scale.set(1 - Math.abs(k) * 0.06, 1, 1);
+    f.castShadow = true;
+    tailFeathers.add(f);
+  }
+  tailFeathers.rotation.z = -0.25;
+}
+
+// 颈部：S 形曲线
+const neckBase = new THREE.Vector3(-0.04, 1.33, 0);
+function neckCurve(t, lean) {
+  // t 0..1
+  const pts = [
+    neckBase,
+    new THREE.Vector3(0.0 + lean * 0.3, 1.50, 0),
+    new THREE.Vector3(-0.07 + lean * 0.6, 1.66, 0),
+    new THREE.Vector3(0.06 + lean, 1.80, 0),
+  ];
+  return new THREE.CatmullRomCurve3(pts);
+}
+const neckMesh = new THREE.Mesh(new THREE.BufferGeometry(), M.feather);
+neckMesh.castShadow = true;
+bodyRig.add(neckMesh);
+function buildNeck(lean, bob) {
+  const c = neckCurve(0, lean);
+  const pts = c.getPoints(40);
+  for (const p of pts) p.y += bob;
+  const cc = new THREE.CatmullRomCurve3(pts);
+  const geo = new THREE.TubeGeometry(cc, 40, 1, 14, false);
+  const pos = geo.attributes.position;
+  const tmp = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    const ring = Math.floor(i / 15);
+    const t = Math.min(ring / 40, 1);
+    const center = cc.getPointAt(t);
+    tmp.fromBufferAttribute(pos, i).sub(center);
+    const r = lerp(0.088, 0.058, smooth(t)) * (1 + 0.06 * Math.sin(t * 18));
+    tmp.multiplyScalar(r);
+    tmp.add(center);
+    pos.setXYZ(i, tmp.x, tmp.y, tmp.z);
+  }
+  geo.computeVertexNormals();
+  neckMesh.geometry.dispose();
+  neckMesh.geometry = geo;
+  return cc.getPointAt(1);
+}
+
+// 头部
+const head = new THREE.Group();
+bodyRig.add(head);
+const skull = new THREE.Mesh(new THREE.SphereGeometry(0.105, 24, 18), M.feather);
+skull.scale.set(1.2, 1.0, 0.92);
+skull.castShadow = true;
+head.add(skull);
+// 冠羽
+const crest = new THREE.Group();
+crest.position.set(-0.08, 0.07, 0);
+head.add(crest);
+for (let i = 0; i < 5; i++) {
+  const k = i - 2;
+  const f = new THREE.Mesh(new THREE.ConeGeometry(0.018, 0.13 - Math.abs(k) * 0.02, 6), i % 2 ? M.featherShade : M.feather);
+  f.position.set(-Math.abs(k) * 0.01, 0.04, k * 0.022);
+  f.rotation.z = 1.9 + Math.abs(k) * 0.1;
+  f.rotation.x = k * 0.12;
+  crest.add(f);
+}
+// 眼睛
+const eyes = [];
+for (const s of [-1, 1]) {
+  const eg = new THREE.Group();
+  eg.position.set(0.045, 0.03, s * 0.082);
+  head.add(eg);
+  const ring = new THREE.Mesh(new THREE.SphereGeometry(0.036, 16, 12), M.eyeRing);
+  ring.scale.set(1, 1, 0.45);
+  eg.add(ring);
+  const white = new THREE.Mesh(new THREE.SphereGeometry(0.029, 16, 12), M.eyeWhite);
+  white.scale.set(1, 1, 0.6);
+  white.position.z = s * 0.006;
+  eg.add(white);
+  const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.016, 12, 10), M.pupil);
+  pupil.scale.set(1, 1, 0.6);
+  pupil.position.set(0.006, 0, s * 0.017);
+  eg.add(pupil);
+  const glint = new THREE.Mesh(new THREE.SphereGeometry(0.005, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+  glint.position.set(0.012, 0.008, s * 0.025);
+  eg.add(glint);
+  const lid = new THREE.Mesh(new THREE.SphereGeometry(0.034, 16, 12, 0, TAU, 0, Math.PI / 2), M.lid);
+  lid.scale.set(1, 1, 0.7);
+  lid.rotation.x = s * Math.PI / 2;
+  lid.rotation.z = Math.PI; // 初始睁开：眼睑翻到上方
+  eg.add(lid);
+  eyes.push({ lid, s });
+}
+
+// 上喙：巨大的金橙色，末端带钩
+const upperBill = new THREE.Group();
+upperBill.position.set(0.09, -0.005, 0);
+head.add(upperBill);
+{
+  const L = 0.50;
+  const stations = 26, radial = 18;
+  const positions = [], indices = [];
+  for (let i = 0; i <= stations; i++) {
+    const t = i / stations;
+    const w = 0.058 * Math.pow(1 - t, 0.55) + 0.004;
+    const h = 0.036 * Math.pow(1 - t, 0.6) + 0.003;
+    const droop = -0.02 * t - 0.05 * Math.pow(t, 6);
+    for (let j = 0; j <= radial; j++) {
+      const a = (j / radial) * TAU;
+      const cy = Math.sin(a), cz = Math.cos(a);
+      // 顶部有中央脊线
+      const ridge = cy > 0 ? 1 + 0.18 * Math.pow(cy, 4) : 1;
+      positions.push(t * L, droop + cy * h * ridge, cz * w);
+    }
+  }
+  for (let i = 0; i < stations; i++) {
+    for (let j = 0; j < radial; j++) {
+      const a = i * (radial + 1) + j, b = a + radial + 1;
+      indices.push(a, b, a + 1, b, b + 1, a + 1);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  const bill = new THREE.Mesh(geo, M.bill);
+  bill.castShadow = true;
+  upperBill.add(bill);
+  // 钩状喙尖
+  const hook = new THREE.Mesh(new THREE.ConeGeometry(0.016, 0.06, 10), M.billTip);
+  hook.position.set(L - 0.005, -0.085, 0);
+  hook.rotation.z = 0.25;
+  upperBill.add(hook);
+  // 鼻孔细纹
+  for (const s of [-1, 1]) {
+    const line = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.003, 0.003), M.billTip);
+    line.position.set(0.22, 0.012, s * 0.045);
+    upperBill.add(line);
+  }
+}
+// 下喙 + 喉囊
+const lowerBill = new THREE.Group();
+lowerBill.position.set(0.09, -0.02, 0);
+head.add(lowerBill);
+const pouch = new THREE.Group();
+lowerBill.add(pouch);
+{
+  const L = 0.47;
+  const stations = 24, radial = 18;
+  const positions = [], indices = [];
+  for (let i = 0; i <= stations; i++) {
+    const t = i / stations;
+    const w = 0.052 * Math.pow(1 - t, 0.5) + 0.003;
+    const depth = 0.075 * Math.sin(Math.PI * Math.pow(t, 0.7)) * (1 - 0.3 * t) + 0.006;
+    const droop = -0.012 * t - 0.045 * Math.pow(t, 6);
+    for (let j = 0; j <= radial; j++) {
+      const a = (j / radial) * Math.PI; // 只取下半部
+      const cy = -Math.sin(a), cz = Math.cos(a);
+      positions.push(t * L, droop + cy * depth, cz * w);
+    }
+  }
+  for (let i = 0; i < stations; i++) {
+    for (let j = 0; j < radial; j++) {
+      const a = i * (radial + 1) + j, b = a + radial + 1;
+      indices.push(a, a + 1, b, b, a + 1, b + 1);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  const pm = new THREE.Mesh(geo, M.pouch);
+  pm.material.side = THREE.DoubleSide;
+  pm.castShadow = true;
+  pouch.add(pm);
+}
+
+// 翅膀
+function featherGeometry(len, wid) {
+  const shape = new THREE.Shape();
+  shape.moveTo(0, 0);
+  shape.quadraticCurveTo(len * 0.5, wid * 0.62, len, wid * 0.08);
+  shape.quadraticCurveTo(len * 1.02, -wid * 0.1, len * 0.85, -wid * 0.3);
+  shape.quadraticCurveTo(len * 0.4, -wid * 0.55, 0, 0);
+  const geo = new THREE.ExtrudeGeometry(shape, { depth: 0.006, bevelEnabled: true, bevelSize: 0.003, bevelThickness: 0.002, bevelSegments: 1 });
+  geo.rotateX(Math.PI / 2); // 平放：长度沿 x，宽度沿 z
+  return geo;
+}
+const wings = [];
+function makeWing(s) {
+  const shoulder = new THREE.Group();
+  shoulder.position.set(-0.15, 1.30, s * 0.16);
+  bodyRig.add(shoulder);
+  // 覆羽
+  const covert = new THREE.Mesh(new THREE.SphereGeometry(0.15, 18, 12), M.featherShade);
+  covert.scale.set(1.7, 0.42, 0.62);
+  covert.position.set(-0.08, -0.02, s * 0.02);
+  covert.castShadow = true;
+  shoulder.add(covert);
+  const elbow = new THREE.Group();
+  elbow.position.set(-0.02, 0, s * 0.02);
+  shoulder.add(elbow);
+  const secondaries = [];
+  for (let i = 0; i < 6; i++) {
+    const f = new THREE.Mesh(featherGeometry(0.30, 0.07), M.secondary);
+    f.position.set(-0.02 - i * 0.012, -0.0 - i * 0.004, s * (0.0 + i * 0.004));
+    f.rotation.y = s * (Math.PI - 0.12 - i * 0.02);
+    f.castShadow = true;
+    elbow.add(f);
+    secondaries.push(f);
+  }
+  const wrist = new THREE.Group();
+  wrist.position.set(-0.2, -0.01, 0);
+  elbow.add(wrist);
+  for (let i = 0; i < 7; i++) {
+    const f = new THREE.Mesh(featherGeometry(0.42 - i * 0.02, 0.06), M.primary);
+    f.position.set(-i * 0.006, -i * 0.005, s * i * 0.006);
+    f.rotation.y = s * (Math.PI + 0.05 + i * 0.07);
+    f.castShadow = true;
+    wrist.add(f);
+  }
+  wings.push({ s, shoulder, elbow, wrist });
+  return shoulder;
+}
+makeWing(1);
+makeWing(-1);
+
+// 腿：双骨骼 IK
+const HIP_L = 0.19, SHIN_L = 0.19;
+const legs = [];
+for (const s of [1, -1]) {
+  const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.024, 1, 10), M.featherShade);
+  thigh.castShadow = true;
+  pelican.add(thigh);
+  const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.012, 1, 8), M.leg);
+  shin.castShadow = true;
+  pelican.add(shin);
+  const knee = new THREE.Mesh(new THREE.SphereGeometry(0.024, 10, 8), M.leg);
+  pelican.add(knee);
+  const ankle = new THREE.Mesh(new THREE.SphereGeometry(0.016, 10, 8), M.leg);
+  pelican.add(ankle);
+  // 蹼足
+  const foot = new THREE.Group();
+  pelican.add(foot);
+  const membraneShape = new THREE.Shape();
+  membraneShape.moveTo(-0.02, 0);
+  membraneShape.lineTo(0.10, 0.045);
+  membraneShape.quadraticCurveTo(0.125, 0.02, 0.105, 0.0);
+  membraneShape.quadraticCurveTo(0.125, -0.02, 0.10, -0.045);
+  membraneShape.closePath();
+  const membrane = new THREE.Mesh(new THREE.ExtrudeGeometry(membraneShape, { depth: 0.008, bevelEnabled: false }), M.leg);
+  membrane.rotation.x = Math.PI / 2;
+  membrane.position.y = 0.004;
+  foot.add(membrane);
+  for (const k of [-1, 0, 1]) {
+    const toe = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.004, 0.12, 6), M.leg);
+    toe.rotation.z = -Math.PI / 2;
+    toe.rotation.y = k * 0.38;
+    toe.position.set(0.045, 0.006, k * 0.018);
+    foot.add(toe);
+  }
+  legs.push({ s, thigh, shin, knee, ankle, foot });
+}
+
+/* ------------------------------------------------------------------ */
+/* 小鱼（街机收集）                                                      */
+/* ------------------------------------------------------------------ */
+function makeFish() {
+  const f = new THREE.Group();
+  const b = new THREE.Mesh(new THREE.SphereGeometry(0.09, 16, 12), M.fish);
+  b.scale.set(1.7, 0.9, 0.55);
+  b.castShadow = true;
+  f.add(b);
+  const tailShape = new THREE.Shape();
+  tailShape.moveTo(0, 0);
+  tailShape.lineTo(-0.09, 0.07);
+  tailShape.lineTo(-0.06, 0);
+  tailShape.lineTo(-0.09, -0.07);
+  tailShape.closePath();
+  const tail = new THREE.Mesh(new THREE.ShapeGeometry(tailShape), M.fishFin);
+  tail.position.x = -0.14;
+  f.add(tail);
+  const fin = new THREE.Mesh(new THREE.ShapeGeometry(tailShape), M.fishFin);
+  fin.scale.set(0.6, 0.6, 1);
+  fin.position.set(0.0, 0.07, 0);
+  fin.rotation.z = -0.6;
+  f.add(fin);
+  const eye = new THREE.Mesh(new THREE.SphereGeometry(0.016, 8, 6), M.pupil);
+  eye.position.set(0.09, 0.025, 0.04);
+  f.add(eye);
+  const eye2 = eye.clone();
+  eye2.position.z = -0.04;
+  f.add(eye2);
+  f.userData.tail = tail;
+  return f;
+}
+const fishes = [];
+for (let i = 0; i < 9; i++) {
+  const f = makeFish();
+  f.userData.lane = [-1.6, 0, 1.6][i % 3];
+  f.userData.phase = rr(0, TAU);
+  f.position.set(0, 1.0, f.userData.lane);
+  addScroller(f, (i / 9) * LOOP - LOOP / 2 + rr(-6, 6));
+  fishes.push(f);
+}
+// 收集闪光
+const sparkles = [];
+for (let i = 0; i < 14; i++) {
+  const s = new THREE.Mesh(new THREE.OctahedronGeometry(0.035, 0), new THREE.MeshBasicMaterial({ color: 0xfff1a8, transparent: true, opacity: 0 }));
+  s.visible = false;
+  scene.add(s);
+  sparkles.push({ mesh: s, life: 0, vel: new THREE.Vector3() });
+}
+function burstSparkles(pos) {
+  for (const sp of sparkles) {
+    sp.mesh.visible = true;
+    sp.mesh.position.copy(pos);
+    sp.vel.set(rr(-1.5, 1.5), rr(0.8, 2.4), rr(-1.5, 1.5));
+    sp.life = 0.8;
+  }
+}
+
+// 风线（冲刺）
+const streaks = [];
+for (let i = 0; i < 26; i++) {
+  const s = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, rr(0.6, 1.6), 4), M.wind.clone());
+  s.rotation.z = Math.PI / 2;
+  s.position.set(rr(-6, 8), rr(0.3, 2.6), rr(-3, 3));
+  s.userData.speed = rr(1.2, 2.0);
+  scene.add(s);
+  streaks.push(s);
+}
+
+/* ------------------------------------------------------------------ */
+/* 时段预设                                                             */
+/* ------------------------------------------------------------------ */
+const TIME_PRESETS = [
+  { name: '晴朗海岸', top: 0x2a78d4, horizon: 0xd3ecf8, sunDir: [0.45, 0.72, 0.35], sunColor: 0xfff6dc, sun: 0xfff3dc, sunI: 2.8, hemiSky: 0xbfe3ff, hemiGround: 0xd8c39a, hemiI: 0.8, fog: 0xcfe9f7, deep: 0x0a4f7c, shallow: 0x1f9fb8, lamps: 0.0, stars: 0, exposure: 1.05, cloud: 0xffffff, sparkle: 1.0 },
+  { name: '金色日落', top: 0x3b4f9a, horizon: 0xffb36b, sunDir: [-0.75, 0.12, -0.45], sunColor: 0xffc27a, sun: 0xffa45c, sunI: 2.2, hemiSky: 0xf2b48a, hemiGround: 0x8a5a48, hemiI: 0.7, fog: 0xf4b98a, deep: 0x2a4a78, shallow: 0xd98a5a, lamps: 0.7, stars: 0, exposure: 1.0, cloud: 0xffd2b0, sparkle: 1.3 },
+  { name: '星夜灯塔', top: 0x03081c, horizon: 0x14284a, sunDir: [0.35, 0.55, -0.6], sunColor: 0xd8e6ff, sun: 0x9fb8ff, sunI: 0.55, hemiSky: 0x2a3f70, hemiGround: 0x1a2030, hemiI: 0.45, fog: 0x0e1c36, deep: 0x041a33, shallow: 0x0c3a5a, lamps: 1.0, stars: 1.0, exposure: 1.0, cloud: 0x4a5878, sparkle: 0.45 },
+];
+let timeIndex = 0;
+const timeCur = {
+  top: new THREE.Color(TIME_PRESETS[0].top), horizon: new THREE.Color(TIME_PRESETS[0].horizon),
+  sunDir: new THREE.Vector3(...TIME_PRESETS[0].sunDir).normalize(), sunColor: new THREE.Color(TIME_PRESETS[0].sunColor),
+  sun: new THREE.Color(TIME_PRESETS[0].sun), sunI: TIME_PRESETS[0].sunI, hemiSky: new THREE.Color(TIME_PRESETS[0].hemiSky),
+  hemiGround: new THREE.Color(TIME_PRESETS[0].hemiGround), hemiI: TIME_PRESETS[0].hemiI, fog: new THREE.Color(TIME_PRESETS[0].fog),
+  deep: new THREE.Color(TIME_PRESETS[0].deep), shallow: new THREE.Color(TIME_PRESETS[0].shallow), lamps: 0, stars: 0, exposure: 1.05,
+  cloud: new THREE.Color(TIME_PRESETS[0].cloud), sparkle: 1,
+};
+function setTime(i) {
+  timeIndex = i;
+  document.querySelectorAll('#timeSeg button').forEach((b) => b.classList.toggle('active', +b.dataset.time === i));
+}
+function updateTime(dt) {
+  const p = TIME_PRESETS[timeIndex];
+  const k = 1 - Math.exp(-2.2 * dt);
+  const cc = (c, hex) => c.lerp(_col.setHex(hex), k);
+  const _col = new THREE.Color();
+  cc(timeCur.top, p.top); cc(timeCur.horizon, p.horizon); cc(timeCur.sunColor, p.sunColor); cc(timeCur.sun, p.sun);
+  cc(timeCur.hemiSky, p.hemiSky); cc(timeCur.hemiGround, p.hemiGround); cc(timeCur.fog, p.fog);
+  cc(timeCur.deep, p.deep); cc(timeCur.shallow, p.shallow); cc(timeCur.cloud, p.cloud);
+  timeCur.sunDir.lerp(_v3.set(...p.sunDir).normalize(), k).normalize();
+  timeCur.sunI = lerp(timeCur.sunI, p.sunI, k);
+  timeCur.hemiI = lerp(timeCur.hemiI, p.hemiI, k);
+  timeCur.lamps = lerp(timeCur.lamps, p.lamps, k);
+  timeCur.stars = lerp(timeCur.stars, p.stars, k);
+  timeCur.exposure = lerp(timeCur.exposure, p.exposure, k);
+  timeCur.sparkle = lerp(timeCur.sparkle, p.sparkle, k);
+
+  skyUniforms.topColor.value.copy(timeCur.top);
+  skyUniforms.horizonColor.value.copy(timeCur.horizon);
+  skyUniforms.sunColor.value.copy(timeCur.sunColor);
+  skyUniforms.starAmount.value = timeCur.stars;
+  oceanUniforms.deepColor.value.copy(timeCur.deep);
+  oceanUniforms.shallowColor.value.copy(timeCur.shallow);
+  oceanUniforms.skyColor.value.copy(timeCur.horizon);
+  oceanUniforms.fogColor.value.copy(timeCur.fog);
+  oceanUniforms.sparkle.value = timeCur.sparkle;
+  scene.fog.color.copy(timeCur.fog);
+  sun.color.copy(timeCur.sun);
+  sun.intensity = timeCur.sunI;
+  sun.position.copy(timeCur.sunDir).multiplyScalar(40).add(_v1.set(0, 0, 0));
+  if (sun.position.y < 4) sun.position.y = 4;
+  hemi.color.copy(timeCur.hemiSky);
+  hemi.groundColor.copy(timeCur.hemiGround);
+  hemi.intensity = timeCur.hemiI;
+  renderer.toneMappingExposure = timeCur.exposure;
+  M.cloud.color.copy(timeCur.cloud);
+  M.lampGlass.emissiveIntensity = 0.15 + timeCur.lamps * 2.5;
+  M.tailGlass.emissiveIntensity = 0.3 + timeCur.lamps * 2.2;
+  steerInner.userData.headSpot.intensity = timeCur.lamps * 30;
+  steerInner.userData.beamConeMat.opacity = timeCur.lamps * 0.10;
+  island.userData.beamUniforms.opacity.value = timeCur.lamps * 0.55;
+  island.userData.lampRoom.material.emissiveIntensity = 0.4 + timeCur.lamps * 3;
+}
+
+/* ------------------------------------------------------------------ */
+/* 音频：程序化背景音乐与音效                                              */
+/* ------------------------------------------------------------------ */
+const AudioSys = {
+  ctx: null, master: null, musicGain: null, sfxGain: null, playing: false, enabled: true,
+  volume: 0.7, nextTime: 0, step: 0, timer: null, noiseBuf: null,
+  init() {
+    if (this.ctx) return;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    this.ctx = new AC();
+    this.master = this.ctx.createGain();
+    this.master.gain.value = this.volume;
+    const comp = this.ctx.createDynamicsCompressor();
+    comp.threshold.value = -14;
+    comp.ratio.value = 4;
+    this.master.connect(comp).connect(this.ctx.destination);
+    this.musicGain = this.ctx.createGain();
+    this.musicGain.gain.value = 0.55;
+    // 轻微空间感：反馈延迟
+    const delay = this.ctx.createDelay(1.0);
+    delay.delayTime.value = 0.27;
+    const fb = this.ctx.createGain();
+    fb.gain.value = 0.22;
+    const wet = this.ctx.createGain();
+    wet.gain.value = 0.18;
+    this.musicGain.connect(this.master);
+    this.musicGain.connect(delay);
+    delay.connect(fb).connect(delay);
+    delay.connect(wet).connect(this.master);
+    this.sfxGain = this.ctx.createGain();
+    this.sfxGain.gain.value = 0.9;
+    this.sfxGain.connect(this.master);
+    const len = this.ctx.sampleRate * 1.0;
+    this.noiseBuf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const data = this.noiseBuf.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+  },
+  setVolume(v) {
+    this.volume = v;
+    if (this.master) this.master.gain.setTargetAtTime(v, this.ctx.currentTime, 0.03);
+  },
+  midi(n) { return 440 * Math.pow(2, (n - 69) / 12); },
+  marimba(freq, t, vel = 0.5, dur = 0.6) {
+    const c = this.ctx;
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vel, t + 0.006);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    const o = c.createOscillator();
+    o.type = 'sine';
+    o.frequency.value = freq;
+    const o2 = c.createOscillator();
+    o2.type = 'sine';
+    o2.frequency.value = freq * 3.93;
+    const g2 = c.createGain();
+    g2.gain.setValueAtTime(vel * 0.25, t);
+    g2.gain.exponentialRampToValueAtTime(0.0001, t + 0.08);
+    o.connect(g); o2.connect(g2).connect(g);
+    g.connect(this.musicGain);
+    o.start(t); o2.start(t); o.stop(t + dur + 0.05); o2.stop(t + dur + 0.05);
+  },
+  bass(freq, t, dur = 0.4) {
+    const c = this.ctx;
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.55, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    const o = c.createOscillator();
+    o.type = 'triangle';
+    o.frequency.value = freq;
+    const f = c.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.value = 600;
+    o.connect(f).connect(g).connect(this.musicGain);
+    o.start(t); o.stop(t + dur + 0.05);
+  },
+  epiano(freqs, t, dur = 0.8) {
+    const c = this.ctx;
+    for (const fr of freqs) {
+      const g = c.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.09, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      const o = c.createOscillator();
+      o.type = 'sine';
+      o.frequency.value = fr;
+      o.connect(g).connect(this.musicGain);
+      o.start(t); o.stop(t + dur + 0.05);
+    }
+  },
+  shaker(t, vel = 0.12) {
+    const c = this.ctx;
+    const src = c.createBufferSource();
+    src.buffer = this.noiseBuf;
+    const f = c.createBiquadFilter();
+    f.type = 'highpass';
+    f.frequency.value = 6000;
+    const g = c.createGain();
+    g.gain.setValueAtTime(vel, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.07);
+    src.connect(f).connect(g).connect(this.musicGain);
+    src.start(t); src.stop(t + 0.09);
+  },
+  kick(t) {
+    const c = this.ctx;
+    const o = c.createOscillator();
+    o.frequency.setValueAtTime(140, t);
+    o.frequency.exponentialRampToValueAtTime(48, t + 0.12);
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.5, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.2);
+    o.connect(g).connect(this.musicGain);
+    o.start(t); o.stop(t + 0.22);
+  },
+  rim(t) {
+    const c = this.ctx;
+    const src = c.createBufferSource();
+    src.buffer = this.noiseBuf;
+    const f = c.createBiquadFilter();
+    f.type = 'bandpass';
+    f.frequency.value = 1800;
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.18, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
+    src.connect(f).connect(g).connect(this.musicGain);
+    src.start(t); src.stop(t + 0.06);
+  },
+  scheduleStep(step, t) {
+    // 112 BPM，十六分音符
+    const chords = [
+      { bass: [48, 55, 52, 55], tones: [64, 67, 71, 74] }, // Cmaj9
+      { bass: [45, 52, 48, 52], tones: [60, 64, 67, 71] }, // Am9
+      { bass: [41, 48, 45, 48], tones: [60, 64, 67, 69] }, // Fmaj7
+      { bass: [43, 50, 47, 53], tones: [59, 62, 65, 69] }, // G13
+    ];
+    const bar = Math.floor(step / 16) % 4;
+    const s = step % 16;
+    const ch = chords[bar];
+    const melody = [
+      [76, 0, 79, 0, 81, 79, 0, 76, 74, 0, 76, 0, 72, 0, 74, 0],
+      [72, 0, 76, 0, 79, 0, 76, 72, 71, 0, 72, 0, 69, 0, 0, 71],
+      [69, 0, 72, 0, 77, 76, 0, 72, 74, 0, 72, 0, 69, 0, 67, 0],
+      [71, 0, 74, 0, 77, 0, 74, 71, 69, 0, 71, 74, 79, 0, 77, 74],
+    ];
+    if (s % 4 === 0) this.bass(this.midi(ch.bass[(s / 4) % 4]), t, 0.42);
+    if (s === 2 || s === 6 || s === 10 || s === 13) this.epiano(ch.tones.map((n) => this.midi(n)), t, 0.5);
+    const m = melody[bar][s];
+    if (m) this.marimba(this.midi(m), t, 0.42, 0.55);
+    if (s % 2 === 1) this.shaker(t, s % 4 === 3 ? 0.16 : 0.09);
+    if (s === 0 || s === 10) this.kick(t);
+    if (s === 4 || s === 12) this.rim(t);
+  },
+  startMusic() {
+    this.init();
+    if (!this.ctx) return;
+    this.ctx.resume();
+    if (this.playing) return;
+    this.playing = true;
+    this.nextTime = this.ctx.currentTime + 0.08;
+    const stepDur = 60 / 112 / 4;
+    this.timer = setInterval(() => {
+      if (!this.playing) return;
+      while (this.nextTime < this.ctx.currentTime + 0.15) {
+        this.scheduleStep(this.step, this.nextTime);
+        this.step++;
+        this.nextTime += stepDur;
+      }
+    }, 30);
+  },
+  stopMusic() {
+    this.playing = false;
+    if (this.timer) clearInterval(this.timer);
+  },
+  bell() {
+    if (!this.ctx) return;
+    const c = this.ctx, t = c.currentTime;
+    [2093, 2093 * 1.52, 2093 * 2.0, 2093 * 2.71].forEach((f, i) => {
+      for (let rep = 0; rep < 2; rep++) {
+        const tt = t + rep * 0.11;
+        const o = c.createOscillator();
+        o.type = 'sine';
+        o.frequency.value = f * (rep ? 1.003 : 1);
+        const g = c.createGain();
+        g.gain.setValueAtTime(0.0001, tt);
+        g.gain.exponentialRampToValueAtTime(0.28 / (i + 1), tt + 0.003);
+        g.gain.exponentialRampToValueAtTime(0.0001, tt + 1.1 - i * 0.15);
+        o.connect(g).connect(this.sfxGain);
+        o.start(tt); o.stop(tt + 1.2);
+      }
+    });
+  },
+  squawk() {
+    if (!this.ctx) return;
+    const c = this.ctx, t = c.currentTime + 0.05;
+    for (let k = 0; k < 2; k++) {
+      const tt = t + k * 0.22;
+      const o = c.createOscillator();
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(520, tt);
+      o.frequency.exponentialRampToValueAtTime(880, tt + 0.06);
+      o.frequency.exponentialRampToValueAtTime(420, tt + 0.18);
+      const lfo = c.createOscillator();
+      lfo.frequency.value = 28;
+      const lfoG = c.createGain();
+      lfoG.gain.value = 60;
+      lfo.connect(lfoG).connect(o.frequency);
+      const f = c.createBiquadFilter();
+      f.type = 'bandpass';
+      f.frequency.value = 1400;
+      f.Q.value = 2.5;
+      const g = c.createGain();
+      g.gain.setValueAtTime(0.0001, tt);
+      g.gain.exponentialRampToValueAtTime(0.22, tt + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, tt + 0.2);
+      o.connect(f).connect(g).connect(this.sfxGain);
+      o.start(tt); lfo.start(tt); o.stop(tt + 0.22); lfo.stop(tt + 0.22);
+    }
+  },
+  whoosh() {
+    if (!this.ctx) return;
+    const c = this.ctx, t = c.currentTime;
+    const src = c.createBufferSource();
+    src.buffer = this.noiseBuf;
+    const f = c.createBiquadFilter();
+    f.type = 'bandpass';
+    f.Q.value = 1.2;
+    f.frequency.setValueAtTime(400, t);
+    f.frequency.exponentialRampToValueAtTime(2400, t + 0.18);
+    f.frequency.exponentialRampToValueAtTime(500, t + 0.45);
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.35, t + 0.08);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.5);
+    src.connect(f).connect(g).connect(this.sfxGain);
+    src.start(t); src.stop(t + 0.55);
+  },
+  chime() {
+    if (!this.ctx) return;
+    const c = this.ctx, t = c.currentTime;
+    [1318, 1661, 1975, 2637].forEach((f, i) => {
+      const tt = t + i * 0.06;
+      const o = c.createOscillator();
+      o.type = 'sine';
+      o.frequency.value = f;
+      const g = c.createGain();
+      g.gain.setValueAtTime(0.0001, tt);
+      g.gain.exponentialRampToValueAtTime(0.22, tt + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, tt + 0.5);
+      o.connect(g).connect(this.sfxGain);
+      o.start(tt); o.stop(tt + 0.55);
+    });
+  },
+};
+
+/* ------------------------------------------------------------------ */
+/* 交互状态                                                             */
+/* ------------------------------------------------------------------ */
+const state = {
+  targetSpeed: 5,
+  speed: 0,
+  distance: 0,
+  scroll: 0,
+  wheelAngle: 0,
+  crankAngle: 0,
+  lateral: 0,
+  lateralVel: 0,
+  steerInput: 0,
+  lean: 0,
+  steer: 0,
+  hopY: 0,
+  hopV: 0,
+  airborne: false,
+  flap: 0,
+  flapPhase: 0,
+  sprint: false,
+  sprintAmount: 0,
+  bellT: 0,
+  squawkT: 0,
+  happyT: 0,
+  fish: 0,
+  blinkT: 2.5,
+  blink: 0,
+  time: 0,
+};
+const keys = new Set();
+
+function doJump() {
+  if (state.airborne) return;
+  state.hopV = 3.6;
+  state.airborne = true;
+  state.flap = 1.4;
+  AudioSys.whoosh();
+}
+function ringBell() {
+  state.bellT = 0.6;
+  state.squawkT = 1.0;
+  AudioSys.bell();
+  setTimeout(() => AudioSys.squawk(), 120);
+}
+function catchFish(f) {
+  state.fish++;
+  state.happyT = 1.2;
+  state.squawkT = 0.7;
+  document.getElementById('fishCount').textContent = state.fish;
+  AudioSys.chime();
+  burstSparkles(f.position);
+  showToast('抓到一条小鱼！+' + state.fish);
+}
+let toastTimer = null;
+function showToast(text) {
+  const t = document.getElementById('toast');
+  t.textContent = text;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 1200);
+}
+
+window.addEventListener('keydown', (e) => {
+  if (e.repeat) {
+    if (['ArrowUp', 'ArrowDown', 'Space'].includes(e.code)) e.preventDefault();
+    return;
+  }
+  keys.add(e.code);
+  if (e.code === 'Space') { e.preventDefault(); doJump(); }
+  if (e.code === 'KeyB') ringBell();
+  if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') state.sprint = true;
+  if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
+  firstInteraction();
+});
+window.addEventListener('keyup', (e) => {
+  keys.delete(e.code);
+  if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') state.sprint = false;
+});
+
+function bindHold(el, on, off) {
+  const start = (e) => { e.preventDefault(); el.classList.add('held'); on(); firstInteraction(); };
+  const end = () => { el.classList.remove('held'); if (off) off(); };
+  el.addEventListener('pointerdown', start);
+  el.addEventListener('pointerup', end);
+  el.addEventListener('pointercancel', end);
+  el.addEventListener('pointerleave', end);
+}
+let touchLeft = false, touchRight = false;
+bindHold(document.getElementById('btnLeft'), () => { touchLeft = true; }, () => { touchLeft = false; });
+bindHold(document.getElementById('btnRight'), () => { touchRight = true; }, () => { touchRight = false; });
+bindHold(document.getElementById('btnSprint'), () => { state.sprint = true; }, () => { state.sprint = false; });
+document.getElementById('btnJump').addEventListener('click', () => { doJump(); firstInteraction(); });
+document.getElementById('btnBell').addEventListener('click', () => { ringBell(); firstInteraction(); });
+
+const speedSlider = document.getElementById('speed');
+speedSlider.addEventListener('input', () => { state.targetSpeed = +speedSlider.value; firstInteraction(); });
+
+document.querySelectorAll('#timeSeg button').forEach((b) => b.addEventListener('click', () => { setTime(+b.dataset.time); firstInteraction(); }));
+
+/* 音乐按钮 */
+const musicBtn = document.getElementById('musicBtn');
+let musicStartedOnce = false;
+function updateMusicBtn() {
+  const on = AudioSys.playing;
+  musicBtn.textContent = on ? '♪ 静音' : '♪ 开启音乐';
+  musicBtn.classList.toggle('primary', !on);
+  musicBtn.classList.toggle('active', on);
+}
+musicBtn.addEventListener('click', () => {
+  musicStartedOnce = true;
+  AudioSys.init();
+  if (AudioSys.playing) AudioSys.stopMusic(); else AudioSys.startMusic();
+  updateMusicBtn();
+});
+document.getElementById('volume').addEventListener('input', (e) => {
+  AudioSys.setVolume(+e.target.value / 100);
+});
+function firstInteraction() {
+  // 浏览器自动播放策略：首次交互后自动开启音乐（若用户未主动静音）
+  if (!musicStartedOnce) {
+    musicStartedOnce = true;
+    AudioSys.startMusic();
+    updateMusicBtn();
+  } else if (AudioSys.ctx && AudioSys.ctx.state === 'suspended') {
+    AudioSys.ctx.resume();
+  }
+}
+renderer.domElement.addEventListener('pointerdown', firstInteraction);
+
+/* 相机预设 */
+let camMode = 'hero';
+let camTransition = 1;
+const camPresets = {
+  hero: { pos: new THREE.Vector3(-3.9, 2.15, 4.3), target: new THREE.Vector3(0.25, 1.05, 0) },
+  side: { pos: new THREE.Vector3(-0.05, 1.15, 4.3), target: new THREE.Vector3(0.0, 0.95, 0) },
+  front: { pos: new THREE.Vector3(3.3, 1.75, 1.55), target: new THREE.Vector3(0.15, 1.35, 0) },
+};
+function setCam(mode) {
+  camMode = mode;
+  camTransition = 0;
+  document.querySelectorAll('#camSeg button').forEach((b) => b.classList.toggle('active', b.dataset.cam === mode));
+}
+document.querySelectorAll('#camSeg button').forEach((b) => b.addEventListener('click', () => { setCam(b.dataset.cam); firstInteraction(); }));
+controls.addEventListener('start', () => {
+  if (camMode !== 'orbit') {
+    camMode = 'orbit';
+    document.querySelectorAll('#camSeg button').forEach((b) => b.classList.toggle('active', b.dataset.cam === 'orbit'));
+  }
+});
+
+/* ------------------------------------------------------------------ */
+/* IK 求解                                                              */
+/* ------------------------------------------------------------------ */
+const hipPos = new THREE.Vector3(), anklePos = new THREE.Vector3(), kneePos = new THREE.Vector3();
+function solveLeg(leg, hip, ankle) {
+  _v1.subVectors(ankle, hip);
+  let d = _v1.length();
+  const maxD = HIP_L + SHIN_L - 1e-3;
+  const minD = Math.abs(HIP_L - SHIN_L) + 1e-3;
+  d = clamp(d, minD, maxD);
+  _v1.normalize();
+  const a = (HIP_L * HIP_L - SHIN_L * SHIN_L + d * d) / (2 * d);
+  const h = Math.sqrt(Math.max(0, HIP_L * HIP_L - a * a));
+  // 膝盖朝前（+x），并保持在腿所在的纵向平面
+  _v2.set(1, 0, 0);
+  _v2.addScaledVector(_v1, -_v2.dot(_v1));
+  if (_v2.lengthSq() < 1e-6) _v2.set(0, 0, 1);
+  _v2.normalize();
+  kneePos.copy(hip).addScaledVector(_v1, a).addScaledVector(_v2, h);
+  placeBetween(leg.thigh, hip, kneePos);
+  placeBetween(leg.shin, kneePos, ankle);
+  leg.knee.position.copy(kneePos);
+  leg.ankle.position.copy(ankle);
+}
+
+/* ------------------------------------------------------------------ */
+/* 主循环                                                               */
+/* ------------------------------------------------------------------ */
+const clock = new THREE.Clock();
+let frames = 0;
+const pedalWorld = new THREE.Vector3();
+
+function update(dt) {
+  state.time += dt;
+  const t = state.time;
+
+  // 速度
+  let keySpeed = 0;
+  if (keys.has('KeyW') || keys.has('ArrowUp')) keySpeed += 1;
+  if (keys.has('KeyS') || keys.has('ArrowDown')) keySpeed -= 1;
+  if (keySpeed !== 0) {
+    state.targetSpeed = clamp(state.targetSpeed + keySpeed * 4 * dt, 0, 14);
+    speedSlider.value = state.targetSpeed;
+  }
+  document.getElementById('speedVal').textContent = (+state.targetSpeed).toFixed(1) + ' 米/秒';
+  state.sprintAmount = damp(state.sprintAmount, state.sprint ? 1 : 0, 4, dt);
+  const desired = state.targetSpeed * (1 + 0.75 * state.sprintAmount);
+  state.speed = damp(state.speed, desired, 2.5, dt);
+  state.distance += state.speed * dt;
+  state.scroll += state.speed * dt;
+
+  // 车轮与曲柄：角速度与地面速度严格耦合
+  state.wheelAngle -= (state.speed * dt) / R_WHEEL;
+  state.crankAngle += (state.speed * dt) / R_WHEEL / GEAR_RATIO;
+  rearWheel.userData.spin.rotation.z = state.wheelAngle;
+  frontWheel.userData.spin.rotation.z = state.wheelAngle;
+  crankGroup.rotation.z = state.crankAngle;
+  sprocket.rotation.z = state.wheelAngle;
+  for (const p of pedals) p.pedalPivot.rotation.z = -state.crankAngle - (p.side > 0 ? 0 : Math.PI);
+  // 链条
+  const chainShift = -state.crankAngle * CHAINRING_R;
+  const _cp = new THREE.Vector2();
+  chainLinks.forEach((l, i) => {
+    const ang = chainPointAt(chainShift + i * 0.0127 * (chainPath[0].total / (chainLinks.length * 0.0127)), _cp);
+    l.position.x = _cp.x;
+    l.position.y = _cp.y;
+    l.rotation.z = ang;
+  });
+
+  // 左右微摆
+  let steerIn = 0;
+  if (keys.has('KeyA') || keys.has('ArrowLeft') || touchLeft) steerIn += 1; // 向左 = +z
+  if (keys.has('KeyD') || keys.has('ArrowRight') || touchRight) steerIn -= 1;
+  state.steerInput = damp(state.steerInput, steerIn, 8, dt);
+  const prevLat = state.lateral;
+  state.lateralVel = damp(state.lateralVel, state.steerInput * 2.2, 5, dt);
+  state.lateral = clamp(state.lateral + state.lateralVel * dt, -2.3, 2.3);
+  if (Math.abs(state.lateral) >= 2.3) state.lateralVel = 0;
+  bikeRoot.position.z = state.lateral;
+  // 侧倾：与横向加速度相关，向转弯内侧倾斜
+  const targetLean = clamp(state.lateralVel * 0.07 + state.steerInput * 0.06, -0.28, 0.28);
+  state.lean = damp(state.lean, targetLean, 6, dt);
+  bikeLean.rotation.x = state.lean;
+  state.steer = damp(state.steer, state.steerInput * 0.32 + state.lateralVel * 0.05, 7, dt);
+  steerInner.rotation.y = state.steer;
+
+  // 跳跃
+  if (state.airborne) {
+    state.hopV -= 11.5 * dt;
+    state.hopY += state.hopV * dt;
+    if (state.hopY <= 0) { state.hopY = 0; state.hopV = 0; state.airborne = false; }
+  }
+  bikeRoot.position.y = state.hopY;
+
+  // 身体起伏与稳定
+  const pedalPhase = state.crankAngle;
+  const cadenceFactor = clamp(state.speed / 5, 0, 1.6);
+  const bob = Math.sin(pedalPhase * 2) * 0.012 * cadenceFactor;
+  const rock = Math.sin(pedalPhase) * 0.035 * cadenceFactor;
+  bodyRig.position.y = bob + state.hopY * 0.0;
+  bodyRig.rotation.x = -rock * 0.6;
+  const sprintLean = state.sprintAmount * 0.12;
+  bodyRig.rotation.z = -sprintLean + (state.airborne ? 0.08 : 0);
+
+  // 颈部与头部：头部稳定（抵消身体起伏）
+  state.happyT = Math.max(0, state.happyT - dt);
+  state.squawkT = Math.max(0, state.squawkT - dt);
+  const headBob = -bob * 0.7 + Math.sin(t * 1.7) * 0.008;
+  const neckLean = 0.10 + sprintLean * 0.8 + (state.happyT > 0 ? -0.04 : 0);
+  const headPos = buildNeck(neckLean, bob * 0.3);
+  head.position.copy(headPos).add(new THREE.Vector3(0.02, 0.02 + headBob * 0.3, 0));
+  head.rotation.z = 0.05 - sprintLean * 0.5 + Math.sin(t * 1.3) * 0.02;
+  head.rotation.y = -state.steer * 0.6;
+  head.rotation.x = state.lean * 0.5;
+
+  // 眨眼
+  state.blinkT -= dt;
+  if (state.blinkT <= 0) { state.blink = 0.22; state.blinkT = rr(2.2, 5.5); }
+  if (state.blink > 0) state.blink -= dt;
+  const blinkAmt = state.blink > 0 ? Math.sin((1 - state.blink / 0.22) * Math.PI) : 0;
+  for (const e of eyes) {
+    // 睁眼时 lid 旋转到上方，闭眼时盖下来
+    e.lid.rotation.z = Math.PI - blinkAmt * Math.PI;
+  }
+
+  // 喉囊与喙
+  const squawkOpen = state.squawkT > 0 ? Math.sin((1 - state.squawkT / 1.0) * Math.PI) : 0;
+  const happyOpen = state.happyT > 0 ? Math.sin((1 - state.happyT / 1.2) * Math.PI) * 0.6 : 0;
+  const open = Math.max(squawkOpen, happyOpen);
+  upperBill.rotation.z = open * 0.22;
+  lowerBill.rotation.z = -open * 0.28;
+  const pouchBounce = 1 + Math.sin(pedalPhase * 2 + 0.8) * 0.025 * cadenceFactor + open * 0.35 + (state.happyT > 0 ? 0.25 * Math.sin(state.happyT * 12) * state.happyT : 0);
+  pouch.scale.set(1 + open * 0.1, pouchBounce, 1 + open * 0.25);
+  state.bellT = Math.max(0, state.bellT - dt);
+  const bell = steerInner.userData.bell;
+  bell.rotation.z = state.bellT > 0 ? Math.sin(state.bellT * 60) * 0.15 * state.bellT : 0;
+
+  // 翅膀
+  state.flap = Math.max(0, state.flap - dt);
+  const flapping = state.airborne || state.flap > 0 || state.sprintAmount > 0.5;
+  state.flapPhase += dt * (flapping ? 16 : 2);
+  for (const w of wings) {
+    const s = w.s;
+    const spread = state.airborne || state.flap > 0 ? 1 : state.sprintAmount * 0.55;
+    const flapAngle = Math.sin(state.flapPhase) * (state.airborne || state.flap > 0 ? 0.9 : 0.25 * state.sprintAmount);
+    const leanLift = state.lean * s * -1.2; // 转弯外侧翅膀抬起
+    const restZ = s * (-0.15) ;
+    w.shoulder.rotation.x = restZ + s * (spread * 0.9 + flapAngle) + leanLift * 0.3;
+    w.shoulder.rotation.y = s * spread * 0.3;
+    w.shoulder.rotation.z = 0.1 + spread * 0.2;
+    w.elbow.rotation.x = s * (spread * 0.3 + flapAngle * 0.4);
+    w.wrist.rotation.x = s * flapAngle * 0.3;
+    // 休息时翅膀贴着身体
+    w.shoulder.scale.set(1, 1, 1);
+  }
+
+  // 腿部 IK：双脚锁定脚踏
+  bikeLean.updateMatrixWorld(true);
+  const hipRock = Math.sin(pedalPhase) * 0.012 * cadenceFactor;
+  for (const leg of legs) {
+    const p = pedals.find((q) => q.side === leg.s);
+    p.pedalTop.getWorldPosition(pedalWorld);
+    bikeLean.worldToLocal(anklePos.copy(pedalWorld));
+    anklePos.y += 0.012;
+    hipPos.set(-0.30, 1.03 + bob + (leg.s > 0 ? hipRock : -hipRock), leg.s * 0.105);
+    solveLeg(leg, hipPos, anklePos);
+    leg.foot.position.copy(anklePos);
+    leg.foot.rotation.set(0, 0, 0);
+  }
+
+  // 环境滚动
+  for (const o of scrollers) {
+    const span = o.userData.span;
+    let x = o.userData.baseX - state.scroll;
+    x = ((x + span / 2) % span + span) % span - span / 2;
+    o.position.x = x;
+  }
+  // 小鱼
+  for (const f of fishes) {
+    if (f.userData.caught) {
+      f.userData.caughtT -= dt;
+      f.scale.setScalar(Math.max(0.001, f.userData.caughtT / 0.3));
+      if (f.userData.caughtT <= 0) { f.userData.caught = false; f.visible = false; f.userData.respawn = 6; }
+      continue;
+    }
+    if (!f.visible) {
+      f.userData.respawn -= state.speed * dt;
+      if (f.userData.respawn <= 0 && f.position.x < -20) { f.visible = true; f.scale.setScalar(1); }
+      continue;
+    }
+    f.position.y = 0.95 + Math.sin(t * 2.2 + f.userData.phase) * 0.12;
+    f.position.z = f.userData.lane + Math.sin(t * 0.8 + f.userData.phase) * 0.15;
+    f.rotation.y = Math.PI + Math.sin(t * 3 + f.userData.phase) * 0.2;
+    f.userData.tail.rotation.y = Math.sin(t * 10 + f.userData.phase) * 0.5;
+    const dx = f.position.x - 0.1;
+    if (Math.abs(dx) < 0.55 && Math.abs(f.position.z - state.lateral) < 0.55 && Math.abs(f.position.y - (1.0 + state.hopY)) < 0.9) {
+      f.userData.caught = true;
+      f.userData.caughtT = 0.3;
+      catchFish(f);
+    }
+  }
+  for (const sp of sparkles) {
+    if (sp.life <= 0) continue;
+    sp.life -= dt;
+    sp.vel.y -= 4 * dt;
+    sp.mesh.position.addScaledVector(sp.vel, dt);
+    sp.mesh.rotation.x += dt * 6;
+    sp.mesh.material.opacity = clamp(sp.life / 0.8, 0, 1);
+    if (sp.life <= 0) sp.mesh.visible = false;
+  }
+
+  // 棕榈摇曳
+  for (const p of palms) {
+    const ph = p.userData.phase;
+    p.userData.crown.rotation.z = Math.sin(t * 1.1 + ph) * 0.04;
+    p.userData.fronds.forEach((fr, i) => { fr.rotation.z = Math.sin(t * 1.8 + ph + i) * 0.06; });
+  }
+  // 云
+  for (const c of clouds) {
+    c.position.x -= c.userData.speed * dt;
+    if (c.position.x < -180) c.position.x = 180;
+  }
+  // 海鸟
+  for (const b of seabirds) {
+    const u = b.userData;
+    u.phase += dt * u.speed;
+    b.position.set(u.cx + Math.cos(u.phase) * u.r, u.y + Math.sin(u.phase * 2.3) * 0.8, u.cz + Math.sin(u.phase) * u.r * 0.6);
+    b.rotation.y = -u.phase + (u.speed > 0 ? 0 : Math.PI);
+    const flap = Math.sin(t * 6 + u.phase * 3) * 0.5;
+    u.wings[0].rotation.x = flap;
+    u.wings[1].rotation.x = -flap;
+  }
+  // 灯塔光束
+  island.userData.beacon.rotation.y += dt * 0.9;
+
+  // 风线
+  const windOn = state.sprintAmount;
+  M.wind.opacity = windOn * 0.55;
+  for (const s of streaks) {
+    s.visible = windOn > 0.05;
+    s.position.x -= (state.speed * 1.5 + 10) * s.userData.speed * dt;
+    if (s.position.x < -8) { s.position.x = 10; s.position.y = rr(0.3, 2.6); s.position.z = rr(-3, 3); }
+  }
+
+  {
+    const beacon = island.userData.beacon;
+    beacon.updateMatrixWorld(true);
+    const camDir = _v1.copy(camera.position).sub(island.position).setY(0).normalize();
+    beacon.children.forEach((beam) => {
+      if (!beam.userData.isBeam) return;
+      const dir = _v2.set(Math.sign(beam.position.x) || 1, 0, 0).transformDirection(beam.matrixWorld).setY(0).normalize();
+      const facing = Math.abs(dir.dot(camDir));
+      beam.material.opacity = timeCur.lamps * 0.22 * (1 - smooth(clamp((facing - 0.55) / 0.35, 0, 1)) * 0.92);
+    });
+  }
+  oceanUniforms.time.value = t;
+  skyUniforms.time.value = t;
+  sky.position.copy(camera.position);
+  updateTime(dt);
+
+  document.getElementById('distCount').textContent = Math.floor(state.distance);
+  document.getElementById('speedShow').textContent = state.speed.toFixed(1);
+
+  updateCamera(dt);
+}
+
+const camPosTarget = new THREE.Vector3(), camLookTarget = new THREE.Vector3();
+function updateCamera(dt) {
+  if (camMode === 'orbit') {
+    controls.target.z = damp(controls.target.z, state.lateral, 3, dt);
+    controls.update();
+    return;
+  }
+  const p = camPresets[camMode];
+  camPosTarget.copy(p.pos);
+  camLookTarget.copy(p.target);
+  camPosTarget.z += state.lateral;
+  camLookTarget.z += state.lateral;
+  camPosTarget.y += state.hopY * 0.6;
+  camLookTarget.y += state.hopY * 0.6;
+  // 窄屏时拉远一点
+  if (camera.aspect < 0.8) {
+    camPosTarget.sub(camLookTarget).multiplyScalar(1.35).add(camLookTarget);
+  }
+  if (camTransition < 1) {
+    camTransition = Math.min(1, camTransition + dt * 1.2);
+    const k = smooth(camTransition);
+    camera.position.lerp(camPosTarget, k * 0.25 + 0.05);
+    controls.target.lerp(camLookTarget, k * 0.25 + 0.05);
+  } else {
+    const k = 1 - Math.exp(-3.5 * dt);
+    camera.position.lerp(camPosTarget, k);
+    controls.target.lerp(camLookTarget, k);
+  }
+  camera.lookAt(controls.target);
+  controls.update();
+}
+
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  update(dt);
+  renderer.render(scene, camera);
+  frames++;
+  if (frames === 3) document.getElementById('loader').classList.add('done');
+}
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// 初始姿态
+camera.position.copy(camPresets.hero.pos);
+controls.target.copy(camPresets.hero.target);
+animate();
+
+window.__pelicanDebug = { state, scene, camera, renderer, legs, pedals, bikeLean };
+</script>
+</body>
+</html>
